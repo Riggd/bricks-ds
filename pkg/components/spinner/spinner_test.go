@@ -1,9 +1,11 @@
-package spinner
+package spinner_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
+	"bricks-ds/pkg/components/spinner"
 	"bricks-ds/pkg/tokens"
 )
 
@@ -12,20 +14,20 @@ func TestSpinner_StartStop(t *testing.T) {
 
 	tests := []struct {
 		name    string
-		variant SpinnerVariant
+		variant spinner.SpinnerVariant
 	}{
-		{"Dots", VariantDots},
-		{"Line", VariantLine},
-		{"MiniDots", VariantMiniDots},
-		{"Pulse", VariantPulse},
+		{"Dots", spinner.VariantDots},
+		{"Line", spinner.VariantLine},
+		{"MiniDots", spinner.VariantMiniDots},
+		{"Pulse", spinner.VariantPulse},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := New(theme, tt.variant)
+			s := spinner.New(theme, tt.variant)
 
 			// Ensure spinner is not active initially
-			if s.active {
+			if s.IsActive() {
 				t.Error("Spinner should not be active initially")
 			}
 
@@ -33,7 +35,7 @@ func TestSpinner_StartStop(t *testing.T) {
 			s.Start("Testing...")
 
 			// Verify state
-			if !s.active {
+			if !s.IsActive() {
 				t.Error("Spinner should be active after Start()")
 			}
 
@@ -44,7 +46,7 @@ func TestSpinner_StartStop(t *testing.T) {
 			s.Stop()
 
 			// Verify state
-			if s.active {
+			if s.IsActive() {
 				t.Error("Spinner should not be active after Stop()")
 			}
 		})
@@ -53,13 +55,13 @@ func TestSpinner_StartStop(t *testing.T) {
 
 func TestSpinner_NoPanicOnDoubleStartStop(t *testing.T) {
 	theme := tokens.DefaultTheme()
-	s := New(theme, VariantDots)
+	s := spinner.New(theme, spinner.VariantDots)
 
 	s.Start("First")
 	s.Start("Second") // Should be ignored
 
-	if s.message != "First" {
-		t.Errorf("Expected message 'First', got '%s'", s.message)
+	if s.GetMessage() != "First" {
+		t.Errorf("Expected message 'First', got '%s'", s.GetMessage())
 	}
 
 	s.Stop()
@@ -68,7 +70,7 @@ func TestSpinner_NoPanicOnDoubleStartStop(t *testing.T) {
 
 func TestSpinner_Restart(t *testing.T) {
 	theme := tokens.DefaultTheme()
-	s := New(theme, VariantDots)
+	s := spinner.New(theme, spinner.VariantDots)
 
 	s.Start("First run")
 	time.Sleep(50 * time.Millisecond)
@@ -85,21 +87,37 @@ func TestNew_Variants(t *testing.T) {
 
 	tests := []struct {
 		name          string
-		variant       SpinnerVariant
+		variant       spinner.SpinnerVariant
 		expectedFrames int
 	}{
-		{"Dots", VariantDots, 10},
-		{"Line", VariantLine, 4},
-		{"MiniDots", VariantMiniDots, 10},
-		{"Pulse", VariantPulse, 4},
+		{"Dots", spinner.VariantDots, 10},
+		{"Line", spinner.VariantLine, 4},
+		{"MiniDots", spinner.VariantMiniDots, 10},
+		{"Pulse", spinner.VariantPulse, 4},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			s := New(theme, tt.variant)
-			if len(s.frames) != tt.expectedFrames {
-				t.Errorf("New(%s) has %d frames, expected %d", tt.variant, len(s.frames), tt.expectedFrames)
+			s := spinner.New(theme, tt.variant)
+			if len(s.GetFrames()) != tt.expectedFrames {
+				t.Errorf("New(%s) has %d frames, expected %d", tt.variant, len(s.GetFrames()), tt.expectedFrames)
 			}
 		})
 	}
 }
+
+// ExampleNew demonstrates how to create a new Spinner.
+func ExampleNew() {
+	theme := tokens.DefaultTheme()
+	s := spinner.New(theme, spinner.VariantDots)
+	
+	// Start and stop to demonstrate usage
+	s.Start("Loading...")
+	time.Sleep(10 * time.Millisecond) // Simulate work
+	s.Stop()
+	
+	fmt.Println("Done")
+	// Output: Done
+}
+
+

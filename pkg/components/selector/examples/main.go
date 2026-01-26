@@ -1,0 +1,36 @@
+package main
+
+import (
+	"fmt"
+	"os"
+
+	"bricks-ds/pkg/components/selector"
+	"bricks-ds/pkg/tokens"
+)
+
+func main() {
+	// Initialize theme
+	theme := tokens.Load(false)
+
+	// Define options
+	options := []string{
+		"Option 1: Deploy to Production",
+		"Option 2: Run Tests",
+		"Option 3: Build Artifacts",
+		"Option 4: Exit",
+	}
+
+	// Create Selector
+	sel := selector.New(theme, "Select an action:", options)
+
+	// Run Selector
+	selected, err := sel.Run()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		os.Exit(1)
+	}
+
+	// Output result
+	// Using Success color to confirm
+	fmt.Printf("\nYou selected: %s\n", theme.Colorize(selected, theme.Success))
+}

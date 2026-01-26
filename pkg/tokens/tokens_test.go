@@ -1,0 +1,97 @@
+package tokens_test
+
+import (
+	"testing"
+
+	"bricks-ds/pkg/tokens"
+)
+
+func TestLoad(t *testing.T) {
+	tests := []struct {
+		name    string
+		noColor bool
+		want    bool // IsColor
+	}{
+		{"Default", false, true},
+		{"NoColor", true, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := tokens.Load(tt.noColor)
+			if got.IsColor != tt.want {
+				t.Errorf("Load(%v).IsColor = %v, want %v", tt.noColor, got.IsColor, tt.want)
+			}
+		})
+	}
+}
+
+func TestTheme_Colorize(t *testing.T) {
+	tests := []struct {
+		name     string
+		theme    tokens.Theme
+		text     string
+		hex      string
+		wantANSI bool // Simply check if it contains ANSI escape code start
+	}{
+		{
+			name:     "Color Enabled",
+			theme:    tokens.DefaultTheme(),
+			text:     "Hello",
+			hex:      "#FF0000",
+			wantANSI: true,
+		},
+		{
+			name:     "Color Disabled",
+			theme:    tokens.MonochromeTheme(),
+			text:     "Hello",
+			hex:      "#FF0000",
+			wantANSI: false,
+		},
+		{
+			name:     "Empty Hex",
+			theme:    tokens.DefaultTheme(),
+			text:     "Hello",
+			hex:      "",
+			wantANSI: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := tt.theme.Colorize(tt.text, tt.hex)
+			hasANSI := len(got) > len(tt.text) && got[0] == '\x1b'
+			if hasANSI != tt.wantANSI {
+				t.Errorf("Colorize() hasANSI = %v, want %v (got %q)", hasANSI, tt.wantANSI, got)
+			}
+			if !tt.wantANSI && got != tt.text {
+				t.Errorf("Colorize() = %q, want %q", got, tt.text)
+			}
+		})
+	}
+}
+
+func TestHexToRGB(t *testing.T) {
+	tests := []struct {
+		name string
+		hex  string
+		r, g, b uint8
+	}{
+		{"White", "#FFFFFF", 255, 255, 255},
+		{"Black", "#000000", 0, 0, 0},
+		{"Red", "#FF0000", 255, 0, 0},
+		{"Green", "#00FF00", 0, 255, 0},
+		{"Blue", "#0000FF", 0, 0, 255},
+		{"Invalid Length", "#FFF", 0, 0, 0},
+		{"No Hash", "FFFFFF", 0, 0, 0},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			r, g, b := tokens.HexToRGB(tt.hex)
+			if r != tt.r || g != tt.g || b != tt.b {
+				t.Errorf("HexToRGB(%q) = (%d, %d, %d), want (%d, %d, %d)", tt.hex, r, g, b, tt.r, tt.g, tt.b)
+			}
+		})
+	}
+}

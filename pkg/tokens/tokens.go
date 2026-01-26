@@ -6,6 +6,8 @@ import "fmt"
 type Theme struct {
 	Primary   string
 	Secondary string
+	Text      string
+	Success   string
 	Error     string
 	IsColor   bool
 }
@@ -14,6 +16,8 @@ type Theme struct {
 const (
 	ColorPrimary   = "#00ADD8"
 	ColorSecondary = "#5F5F5F"
+	ColorText      = "#FFFFFF"
+	ColorSuccess   = "#98C379"
 	ColorError     = "#E06C75"
 )
 
@@ -22,6 +26,8 @@ func DefaultTheme() Theme {
 	return Theme{
 		Primary:   ColorPrimary,
 		Secondary: ColorSecondary,
+		Text:      ColorText,
+		Success:   ColorSuccess,
 		Error:     ColorError,
 		IsColor:   true,
 	}
@@ -32,6 +38,8 @@ func MonochromeTheme() Theme {
 	return Theme{
 		Primary:   "",
 		Secondary: "",
+		Text:      "",
+		Success:   "",
 		Error:     "",
 		IsColor:   false,
 	}
