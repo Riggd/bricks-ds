@@ -1,4 +1,4 @@
-package selector
+package input_select
 
 import (
 	"io"

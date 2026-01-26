@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"bricks-ds/pkg/components/selector"
+	"bricks-ds/pkg/components/input_select"
 	"bricks-ds/pkg/tokens"
 )
 
@@ -21,7 +21,7 @@ func main() {
 	}
 
 	// Create Selector
-	sel := selector.New(theme, "Select an action:", options)
+	sel := input_select.New(theme, "Select an action:", options)
 
 	// Run Selector
 	selected, err := sel.Run()

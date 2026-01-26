@@ -1,17 +1,17 @@
-package selector_test
+package input_select_test
 
 import (
 	"fmt"
 	"testing"
 
-	"bricks-ds/pkg/components/selector"
+	"bricks-ds/pkg/components/input_select"
 	"bricks-ds/pkg/testutil"
 	"bricks-ds/pkg/tokens"
 )
 
 func TestNew(t *testing.T) {
 	theme := tokens.DefaultTheme()
-	s := selector.New(theme, "Prompt", []string{"A", "B"})
+	s := input_select.New(theme, "Prompt", []string{"A", "B"})
 
 	if s == nil {
 		t.Fatal("New returned nil")
@@ -31,7 +31,7 @@ func TestRun_Selection(t *testing.T) {
 	harness := testutil.NewTUIHarness()
 	harness.WriteInput([]byte{13})
 
-	s := selector.New(theme, "Prompt", []string{"Option 1", "Option 2"})
+	s := input_select.New(theme, "Prompt", []string{"Option 1", "Option 2"})
 	s.SetInput(harness.In)
 	s.SetOutput(harness.Out)
 	s.SetTermStateFuncs(testutil.MockMakeRaw, testutil.MockRestoreRaw)
@@ -53,7 +53,7 @@ func TestRun_Navigation(t *testing.T) {
 	harness := testutil.NewTUIHarness()
 	harness.WriteInput([]byte{27, 91, 66, 13})
 
-	s := selector.New(theme, "Prompt", []string{"Option 1", "Option 2"})
+	s := input_select.New(theme, "Prompt", []string{"Option 1", "Option 2"})
 	s.SetInput(harness.In)
 	s.SetOutput(harness.Out)
 	s.SetTermStateFuncs(testutil.MockMakeRaw, testutil.MockRestoreRaw)
@@ -75,7 +75,7 @@ func TestRun_NavigationBounds(t *testing.T) {
 	harness := testutil.NewTUIHarness()
 	harness.WriteInput([]byte{27, 91, 65, 13})
 
-	s := selector.New(theme, "Prompt", []string{"Option 1", "Option 2"})
+	s := input_select.New(theme, "Prompt", []string{"Option 1", "Option 2"})
 	s.SetInput(harness.In)
 	s.SetOutput(harness.Out)
 	s.SetTermStateFuncs(testutil.MockMakeRaw, testutil.MockRestoreRaw)
@@ -97,7 +97,7 @@ func TestRun_Cancellation(t *testing.T) {
 	harness := testutil.NewTUIHarness()
 	harness.WriteInput([]byte{3})
 
-	s := selector.New(theme, "Prompt", []string{"Option 1", "Option 2"})
+	s := input_select.New(theme, "Prompt", []string{"Option 1", "Option 2"})
 	s.SetInput(harness.In)
 	s.SetOutput(harness.Out)
 	s.SetTermStateFuncs(testutil.MockMakeRaw, testutil.MockRestoreRaw)
@@ -117,7 +117,7 @@ func TestRun_ReadError(t *testing.T) {
 	// Mock reader that returns error
 	errReader := &testutil.ErroredReader{Err: fmt.Errorf("read error")}
 
-	s := selector.New(theme, "Prompt", []string{"A"})
+	s := input_select.New(theme, "Prompt", []string{"A"})
 	s.SetInput(errReader)
 	s.SetOutput(testutil.NewTUIHarness().Out) // Dummy output
 	s.SetTermStateFuncs(testutil.MockMakeRaw, testutil.MockRestoreRaw)
@@ -131,7 +131,7 @@ func TestRun_ReadError(t *testing.T) {
 // ExampleNew demonstrates how to create a new Selector.
 func ExampleNew() {
 	theme := tokens.DefaultTheme()
-	s := selector.New(theme, "Pick a fruit:", []string{"Apple", "Banana", "Cherry"})
+	s := input_select.New(theme, "Pick a fruit:", []string{"Apple", "Banana", "Cherry"})
 
 	// Verify defaults (just for example purposes)
 	if s.GetPrompt() == "Pick a fruit:" {
