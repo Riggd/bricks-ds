@@ -1,0 +1,13 @@
+{
+  "name": "@riggd/bricks-ds",
+  "version": "0.0.1",
+  "description": "Bricks-DS TUI Kit",
+  "bin": {
+    "bricks-ds": "./bin/bricks-ds"
+  },
+  "scripts": {
+    "postinstall": "node install.js"
+  },
+  "author": "Antigravity",
+  "license": "MIT"
+}
