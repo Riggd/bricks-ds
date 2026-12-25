@@ -1,0 +1,82 @@
+# Bricks-DS Project Plan & Roadmap
+
+> Reference document for orchestration sessions (`/teamwork`, `/goal`, or multi-agent workflows).
+> Current status: **v0.1.x (alpha)** on `main`.
+
+## Ground Rules & Verification
+
+Every phase and task must satisfy `.agent/rules/tui-standards.md` and pass:
+
+```bash
+go test -race ./...
+go run ./.agent/skills/tui-audit/scripts
+```
+
+- **Stdout** is strictly for machine-readable data; **Stderr** is for all UI, prompts, and logs (`pkg/output`).
+- **Color**: Support `NO_COLOR` and explicit `--no-color` / `--no-color=false` overrides; never hardcode raw ANSI color codes outside `pkg/tokens` / `internal/ansi`.
+- **Exit codes**: `0` (success), `1` (general error), `130` (SIGINT/Ctrl+C with cursor restored).
+
+---
+
+## Phase 1: v0.1 Stabilization & In-Flight Work
+
+### 1.1 Land Adaptive Dark/Light Mode Auto-Detection
+- **Status:** In Progress — [PR #3](https://github.com/Riggd/bricks-ds/pull/3) (`feat/adaptive-mode-cli`)
+- **Scope:**
+  - Review and merge PR #3 (`COLORFGBG` detection in `pkg/tokens/detect.go`, `--mode` flag in `cmd/bricks-ds`, unit tests, `README.md` updates, and Visual Verification rule in `.agent/rules/tui-standards.md`).
+- **Done when:** PR #3 is merged into `main` and `go test -race ./...` passes on `main`.
+
+### 1.2 Resolve Pre-Existing `tui-audit` Warning
+- **Scope:**
+  - Fix the pre-existing `tui-audit` warning in `pkg/components/input_select/examples/main.go`.
+- **Done when:** `go run ./.agent/skills/tui-audit/scripts` reports `0` critical violations and `0` warnings across the repo.
+
+### 1.3 Complete `npm` Wrapper Binary Distribution
+- **Scope:**
+  - Implement the binary download logic in `npm/install.js` (currently marked `TODO: Implement binary download logic here.`).
+  - Verify `npm/package.json` and release/tag binary naming align with GoReleaser or GitHub Releases.
+- **Done when:** `npm/install.js` downloads/verifies the platform binary cleanly and has no remaining `TODO`s.
+
+---
+
+## Phase 2: v0.2 — Bubble Tea v2 Migration
+
+> Tracked in `README.md`: *"Version 0.2 moves the components onto Bubble Tea v2."*
+
+### 2.1 Add Bubble Tea v2 Dependency & Shared Model Conventions
+- **Scope:**
+  - Add Bubble Tea v2 (and Lip Gloss / Bubbles if needed) to `go.mod`.
+  - Define standard component interface/conventions (how `tokens.Theme`, `output.Manager`, `NO_COLOR`, and `Ctrl+C` / exit code `130` integrate with Bubble Tea v2 models).
+- **Done when:** Conventions are documented and `go.mod` builds cleanly.
+
+### 2.2 Migrate Existing Components
+- **`pkg/components/input_select`**
+  - Port interactive selection to Bubble Tea v2 while preserving `ErrNoOptions`, `ErrNotTerminal`, and `ErrCancelled` semantics.
+  - Update `input_select_test.go` and `examples/main.go`.
+- **`pkg/components/spinner`**
+  - Port spinner animations to Bubble Tea v2 while preserving thread-safe usage and `Accent` token styling.
+  - Update `spinner_test.go` and `examples/main.go`.
+- **Done when:** Both components pass `go test -race ./...` and `tui-audit` with zero regressions.
+
+### 2.3 Update Scaffolding Skill & Test Utilities
+- **Scope:**
+  - Update `.agent/skills/create-component/` templates/scripts so newly generated components use Bubble Tea v2 patterns by default.
+  - Update `pkg/testutil/tui.go` helpers for testing Bubble Tea v2 models.
+- **Done when:** Running `.agent/skills/create-component/scripts/create.sh` produces a passing, `tui-audit`-clean Bubble Tea v2 component.
+
+---
+
+## Phase 3: v1.0 Readiness
+
+### 3.1 Expand Component Library (Optional / As Prioritized)
+- Candidate components using `.agent/skills/create-component/`:
+  - Text input / confirmation prompt
+  - Progress bar
+  - Table / status badge
+- **Done when:** Each component has unit tests, an example in `examples/main.go`, and passes `tui-audit`.
+
+### 3.2 API Freeze & Release Polish
+- **Scope:**
+  - Audit public APIs across `pkg/tokens`, `pkg/components/*`, and `pkg/output` for consistency before removing the alpha notice in `README.md`.
+  - Ensure CI runs `go test -race ./...` and `go run ./.agent/skills/tui-audit/scripts` on every PR.
+  - Tag `v0.2.0` after Phase 2, and `v1.0.0` after API freeze.
