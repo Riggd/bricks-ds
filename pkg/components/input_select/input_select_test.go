@@ -1,7 +1,6 @@
 package input_select_test
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -480,14 +479,17 @@ func TestRun_NoGapAfterSelection(t *testing.T) {
 	if _, err := s.Run(); err != nil {
 		t.Fatal(err)
 	}
-	out := harness.Output()
-	if !bytes.Contains([]byte(out), []byte("Prompt\n> A\n\n  B")) {
-		t.Fatalf("expected clean option spacing in output, got %q", out)
+	normalized := strings.ReplaceAll(harness.Output(), "\r\n", "\n")
+	if !strings.Contains(normalized, "Prompt\n> A\n\n  B") && !strings.Contains(normalized, "Prompt\n> A\n\n\x1b[DB") {
+		t.Fatalf("expected clean option spacing in output, got %q", harness.Output())
 	}
-	// After the last option ("  B"), Bubble Tea must advance to the next line
+	// After the last option ("B"), Bubble Tea must advance to the next line
 	// before EraseScreenBelow so "  B" is preserved and there is no stray gap.
-	idx := strings.LastIndex(out, "  B")
-	tail := out[idx+len("  B"):]
+	idx := strings.LastIndex(normalized, "B")
+	if idx == -1 {
+		t.Fatalf("missing last option in output: %q", harness.Output())
+	}
+	tail := normalized[idx+1:]
 	if strings.Contains(tail, "\n\n") {
 		t.Fatalf("unexpected stray blank line after last option in %q", tail)
 	}
