@@ -32,5 +32,5 @@ func main() {
 
 	// Output result
 	// Using Success color to confirm
-	fmt.Printf("\nYou selected: %s\n", theme.Colorize(selected, theme.Success))
+	fmt.Fprintf(os.Stderr, "\nYou selected: %s\n", theme.Colorize(selected, theme.Success))
 }
