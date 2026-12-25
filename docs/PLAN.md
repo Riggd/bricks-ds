@@ -33,6 +33,7 @@ go run ./.agent/skills/tui-audit/scripts
 - **Done when:** `go run ./.agent/skills/tui-audit/scripts` reports `0` critical violations and `0` warnings across the repo.
 
 ### 1.3 Complete `npm` Wrapper Binary Distribution
+- **Status:** Done — implemented `npm/install.js` (GoReleaser archive download, redirect handling, SHA-256 `checksums.txt` verification, tar.gz/zip extraction), cross-platform `npm/cli.js` shim, `.goreleaser.yml`, and `npm/install.test.js` (`12/12` passing).
 - **Scope:**
   - Implement the binary download logic in `npm/install.js` (currently marked `TODO: Implement binary download logic here.`).
   - Verify `npm/package.json` and release/tag binary naming align with GoReleaser or GitHub Releases.

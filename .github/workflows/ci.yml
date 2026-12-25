@@ -35,3 +35,15 @@ jobs:
         run: go test ./.agent/skills/tui-audit/scripts
       - name: TUI audit
         run: go run ./.agent/skills/tui-audit/scripts
+
+  npm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Syntax check
+        run: node -c npm/install.js && node -c npm/cli.js
+      - name: Run npm installer tests
+        run: node --test npm/install.test.js
