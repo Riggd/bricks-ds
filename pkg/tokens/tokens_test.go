@@ -29,6 +29,56 @@ func TestLoad(t *testing.T) {
 	}
 }
 
+func TestAdaptiveColor_Resolve(t *testing.T) {
+	c := tokens.AdaptiveColor{Light: "#111111", Dark: "#EEEEEE"}
+	if got := c.Resolve(tokens.ModeLight); got != "#111111" {
+		t.Errorf("Resolve(ModeLight) = %q, want %q", got, "#111111")
+	}
+	if got := c.Resolve(tokens.ModeDark); got != "#EEEEEE" {
+		t.Errorf("Resolve(ModeDark) = %q, want %q", got, "#EEEEEE")
+	}
+	if got := c.Resolve(""); got != "#EEEEEE" {
+		t.Errorf("Resolve(\"\") = %q, want %q", got, "#EEEEEE")
+	}
+}
+
+func TestThemeForMode(t *testing.T) {
+	dark := tokens.ThemeForMode(tokens.ModeDark)
+	light := tokens.ThemeForMode(tokens.ModeLight)
+
+	if dark.Mode != tokens.ModeDark || !dark.IsColor {
+		t.Errorf("dark theme = {Mode:%q, IsColor:%v}, want {dark, true}", dark.Mode, dark.IsColor)
+	}
+	if light.Mode != tokens.ModeLight || !light.IsColor {
+		t.Errorf("light theme = {Mode:%q, IsColor:%v}, want {light, true}", light.Mode, light.IsColor)
+	}
+	if dark.Primary != tokens.ColorPrimary.Dark {
+		t.Errorf("dark.Primary = %q, want %q", dark.Primary, tokens.ColorPrimary.Dark)
+	}
+	if light.Primary != tokens.ColorPrimary.Light {
+		t.Errorf("light.Primary = %q, want %q", light.Primary, tokens.ColorPrimary.Light)
+	}
+	if dark.Accent == "" || light.Accent == "" {
+		t.Errorf("expected Accent token to be populated for both modes")
+	}
+	if dark.Warning == "" || light.Warning == "" {
+		t.Errorf("expected Warning token to be populated for both modes")
+	}
+}
+
+func TestLoadForMode(t *testing.T) {
+	t.Setenv("NO_COLOR", "")
+	got := tokens.LoadForMode(false, tokens.ModeLight)
+	if !got.IsColor || got.Mode != tokens.ModeLight {
+		t.Errorf("LoadForMode(false, ModeLight) = {Mode:%q, IsColor:%v}, want {light, true}", got.Mode, got.IsColor)
+	}
+	t.Setenv("NO_COLOR", "1")
+	got = tokens.LoadForMode(false, tokens.ModeLight)
+	if got.IsColor {
+		t.Errorf("LoadForMode(false, ModeLight) with NO_COLOR=1 returned IsColor=true, want false")
+	}
+}
+
 func TestTheme_Colorize(t *testing.T) {
 	tests := []struct {
 		name     string

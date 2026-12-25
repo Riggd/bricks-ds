@@ -25,7 +25,6 @@ const (
 type Spinner struct {
 	mu      sync.Mutex // guards active, message, stop and done
 	frames  []string
-	colors  []string
 	delay   time.Duration
 	active  bool
 	stop    chan struct{}
@@ -51,16 +50,10 @@ func New(theme tokens.Theme, variant SpinnerVariant) *Spinner {
 
 	return &Spinner{
 		frames: frames,
-		colors: []string{
-			"#FFFFFF", // White
-			"#FFFF00", // Yellow
-			"#FF0000", // Red
-			"#00FF00", // Green
-		},
-		delay: 100 * time.Millisecond,
-		stop:  make(chan struct{}),
-		done:  make(chan struct{}),
-		theme: theme,
+		delay:  100 * time.Millisecond,
+		stop:   make(chan struct{}),
+		done:   make(chan struct{}),
+		theme:  theme,
 	}
 }
 
@@ -97,7 +90,6 @@ func (s *Spinner) Stop() {
 
 func (s *Spinner) run(message string, stop <-chan struct{}, done chan<- struct{}) {
 	i := 0
-	c := 0
 
 	for {
 		select {
@@ -105,15 +97,8 @@ func (s *Spinner) run(message string, stop <-chan struct{}, done chan<- struct{}
 			close(done)
 			return
 		default:
-			// Cycle colors every full rotation of the spinner (10 frames)
-			if i > 0 && i%len(s.frames) == 0 {
-				c = (c + 1) % len(s.colors)
-			}
-
 			frame := s.frames[i%len(s.frames)]
-			color := s.colors[c]
-
-			coloredFrame := s.theme.Colorize(frame, color)
+			coloredFrame := s.theme.Colorize(frame, s.theme.Accent)
 
 			// Print to stderr to prevent interfering with stdout piping
 			fmt.Fprintf(os.Stderr, "\r%s %s", coloredFrame, message)

@@ -5,58 +5,105 @@ import (
 	"os"
 )
 
-// Theme defines the color palette for the TUI
+// Mode selects the color variant resolved from AdaptiveColor values.
+type Mode string
+
+const (
+	ModeDark  Mode = "dark"
+	ModeLight Mode = "light"
+)
+
+// AdaptiveColor pairs light and dark terminal hex values for a single token.
+type AdaptiveColor struct {
+	Light string
+	Dark  string
+}
+
+// Resolve returns the hex color for the given mode (defaulting to Dark).
+func (c AdaptiveColor) Resolve(mode Mode) string {
+	if mode == ModeLight {
+		return c.Light
+	}
+	return c.Dark
+}
+
+// Theme defines the resolved color palette for the TUI.
 type Theme struct {
 	Primary   string
 	Secondary string
+	Accent    string
 	Text      string
 	Success   string
+	Warning   string
 	Error     string
+	Mode      Mode
 	IsColor   bool
 }
 
-// Standard colors
-const (
-	ColorPrimary   = "#00ADD8"
-	ColorSecondary = "#5F5F5F"
-	ColorText      = "#FFFFFF"
-	ColorSuccess   = "#98C379"
-	ColorError     = "#E06C75"
+// Standard adaptive colors (tuned for >= 4.5:1 WCAG AA contrast).
+var (
+	ColorPrimary   = AdaptiveColor{Dark: "#A166FF", Light: "#007799"}
+	ColorSecondary = AdaptiveColor{Dark: "#8B949E", Light: "#5F5F5F"}
+	ColorAccent    = AdaptiveColor{Dark: "#00ADD8", Light: "#4D00BF"}
+	ColorText      = AdaptiveColor{Dark: "#FFFFFF", Light: "#1F2328"}
+	ColorSuccess   = AdaptiveColor{Dark: "#98C379", Light: "#2E7D32"}
+	ColorWarning   = AdaptiveColor{Dark: "#E5C07B", Light: "#9A6700"}
+	ColorError     = AdaptiveColor{Dark: "#E06C75", Light: "#CF222E"}
 )
 
-// DefaultTheme returns the standard colored theme
-func DefaultTheme() Theme {
+// ThemeForMode resolves the standard adaptive palette for the given mode.
+func ThemeForMode(mode Mode) Theme {
+	if mode != ModeLight {
+		mode = ModeDark
+	}
 	return Theme{
-		Primary:   ColorPrimary,
-		Secondary: ColorSecondary,
-		Text:      ColorText,
-		Success:   ColorSuccess,
-		Error:     ColorError,
+		Primary:   ColorPrimary.Resolve(mode),
+		Secondary: ColorSecondary.Resolve(mode),
+		Accent:    ColorAccent.Resolve(mode),
+		Text:      ColorText.Resolve(mode),
+		Success:   ColorSuccess.Resolve(mode),
+		Warning:   ColorWarning.Resolve(mode),
+		Error:     ColorError.Resolve(mode),
+		Mode:      mode,
 		IsColor:   true,
 	}
 }
 
-// MonochromeTheme returns a no-color theme
+// DefaultTheme returns the standard dark-mode colored theme.
+func DefaultTheme() Theme {
+	return ThemeForMode(ModeDark)
+}
+
+// MonochromeTheme returns a no-color theme.
 func MonochromeTheme() Theme {
 	return Theme{
 		Primary:   "",
 		Secondary: "",
+		Accent:    "",
 		Text:      "",
 		Success:   "",
+		Warning:   "",
 		Error:     "",
 		IsColor:   false,
 	}
 }
 
-// Load returns MonochromeTheme if noColor is true or the NO_COLOR environment
-// variable is set to a non-empty value (https://no-color.org). Otherwise it
-// returns DefaultTheme. To force color regardless of NO_COLOR, call
-// DefaultTheme directly.
-func Load(noColor bool) Theme {
+// LoadForMode returns MonochromeTheme if noColor is true or NO_COLOR is set
+// to a non-empty value (https://no-color.org). Otherwise it resolves the
+// standard palette for mode.
+func LoadForMode(noColor bool, mode Mode) Theme {
 	if noColor || os.Getenv("NO_COLOR") != "" {
 		return MonochromeTheme()
 	}
-	return DefaultTheme()
+	return ThemeForMode(mode)
+}
+
+// Load returns MonochromeTheme if noColor is true or the NO_COLOR environment
+// variable is set to a non-empty value (https://no-color.org). Otherwise it
+// returns DefaultTheme. To force color regardless of NO_COLOR, call
+// DefaultTheme or ThemeForMode directly.
+func Load(noColor bool) Theme {
+	return LoadForMode(noColor, ModeDark)
 }
 
 // hexToRGB converts a hex string to r, g, b components
