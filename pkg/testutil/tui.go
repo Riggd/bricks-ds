@@ -3,19 +3,7 @@ package testutil
 import (
 	"bytes"
 	"io"
-
-	"golang.org/x/term"
 )
-
-// MockMakeRaw simulates term.MakeRaw for testing.
-func MockMakeRaw(fd int) (*term.State, error) {
-	return &term.State{}, nil
-}
-
-// MockRestoreRaw simulates term.Restore for testing.
-func MockRestoreRaw(fd int, state *term.State) error {
-	return nil
-}
 
 // TUIHarness manages input/output buffers for testing TUI components.
 type TUIHarness struct {

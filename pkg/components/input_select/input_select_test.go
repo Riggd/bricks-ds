@@ -1,16 +1,37 @@
 package input_select_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/riggd/bricks-ds/pkg/components/input_select"
 	"github.com/riggd/bricks-ds/pkg/testutil"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 )
+
+func newTestContext(t *testing.T) context.Context {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	t.Cleanup(cancel)
+	return ctx
+}
+
+func configureTestSelector(t *testing.T, s *input_select.Selector, harness *testutil.TUIHarness) {
+	t.Helper()
+	s.SetInput(harness.In)
+	s.SetOutput(harness.Out)
+	s.SetProgramOptions(
+		tea.WithContext(newTestContext(t)),
+		tea.WithWindowSize(80, 24),
+		tea.WithoutSignals(),
+	)
+}
 
 func TestNew(t *testing.T) {
 	theme := tokens.DefaultTheme()
@@ -27,17 +48,243 @@ func TestNew(t *testing.T) {
 	}
 }
 
+func TestModel_Init(t *testing.T) {
+	m := input_select.NewModel(tokens.MonochromeTheme(), "Pick:", []string{"A", "B"})
+	if cmd := m.Init(); cmd != nil {
+		t.Fatalf("expected nil Init cmd, got %v", cmd)
+	}
+	if m.Prompt() != "Pick:" {
+		t.Errorf("Prompt() = %q, want %q", m.Prompt(), "Pick:")
+	}
+	if m.Index() != 0 {
+		t.Errorf("Index() = %d, want 0", m.Index())
+	}
+	if m.Selected() != "A" {
+		t.Errorf("Selected() = %q, want %q", m.Selected(), "A")
+	}
+	if m.Done() {
+		t.Error("Done() should be false initially")
+	}
+	if m.Cancelled() {
+		t.Error("Cancelled() should be false initially")
+	}
+
+	opts := m.Options()
+	opts[0] = "MUTATED"
+	if got := m.Options()[0]; got != "A" {
+		t.Errorf("Options() did not return defensive copy; got %q", got)
+	}
+}
+
+func TestModel_NavigationAndBounds(t *testing.T) {
+	m := input_select.NewModel(tokens.MonochromeTheme(), "Pick:", []string{"A", "B", "C"})
+
+	// Clamp at top
+	for _, msg := range []tea.KeyPressMsg{
+		{Code: tea.KeyUp},
+		{Code: 'k', Text: "k"},
+	} {
+		updated, cmd := m.Update(msg)
+		m = updated.(input_select.Model)
+		if cmd != nil {
+			t.Fatalf("unexpected cmd on clamped up: %v", cmd)
+		}
+		if m.Index() != 0 {
+			t.Fatalf("Index() = %d, want 0", m.Index())
+		}
+	}
+
+	// Move down with arrow and 'j'
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	m = updated.(input_select.Model)
+	if cmd != nil || m.Index() != 1 || m.Selected() != "B" {
+		t.Fatalf("after KeyDown: index=%d selected=%q cmd=%v", m.Index(), m.Selected(), cmd)
+	}
+
+	updated, cmd = m.Update(tea.KeyPressMsg{Code: 'j', Text: "j"})
+	m = updated.(input_select.Model)
+	if cmd != nil || m.Index() != 2 || m.Selected() != "C" {
+		t.Fatalf("after 'j': index=%d selected=%q cmd=%v", m.Index(), m.Selected(), cmd)
+	}
+
+	// Clamp at bottom
+	for _, msg := range []tea.KeyPressMsg{
+		{Code: tea.KeyDown},
+		{Code: 'j', Text: "j"},
+	} {
+		updated, cmd := m.Update(msg)
+		m = updated.(input_select.Model)
+		if cmd != nil {
+			t.Fatalf("unexpected cmd on clamped down: %v", cmd)
+		}
+		if m.Index() != 2 {
+			t.Fatalf("Index() = %d, want 2", m.Index())
+		}
+	}
+
+	// Move back up with 'k' and KeyUp
+	updated, cmd = m.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
+	m = updated.(input_select.Model)
+	if cmd != nil || m.Index() != 1 {
+		t.Fatalf("after 'k': index=%d cmd=%v", m.Index(), cmd)
+	}
+
+	updated, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	m = updated.(input_select.Model)
+	if cmd != nil || m.Index() != 0 {
+		t.Fatalf("after KeyUp: index=%d cmd=%v", m.Index(), cmd)
+	}
+}
+
+func TestModel_Confirm(t *testing.T) {
+	m := input_select.NewModel(tokens.MonochromeTheme(), "Pick:", []string{"A", "B"})
+
+	updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	m = updated.(input_select.Model)
+
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = updated.(input_select.Model)
+
+	if !m.Done() {
+		t.Fatal("Done() = false, want true")
+	}
+	if m.Cancelled() {
+		t.Fatal("Cancelled() = true, want false")
+	}
+	if m.Selected() != "B" {
+		t.Fatalf("Selected() = %q, want %q", m.Selected(), "B")
+	}
+	if cmd == nil {
+		t.Fatal("expected quit command on Enter")
+	}
+	if _, ok := cmd().(tea.QuitMsg); !ok {
+		t.Fatalf("expected tea.QuitMsg, got %T", cmd())
+	}
+
+	// Further updates after Done are ignored
+	updated, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
+	m = updated.(input_select.Model)
+	if cmd != nil || m.Index() != 1 {
+		t.Fatalf("expected no-op after done, got index=%d cmd=%v", m.Index(), cmd)
+	}
+}
+
+func TestModel_Cancellation(t *testing.T) {
+	tests := []struct {
+		name string
+		msg  tea.Msg
+	}{
+		{name: "Ctrl+C", msg: tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}},
+		{name: "Esc", msg: tea.KeyPressMsg{Code: tea.KeyEsc}},
+		{name: "InterruptMsg", msg: tea.InterruptMsg{}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := input_select.NewModel(tokens.MonochromeTheme(), "Pick:", []string{"A", "B"})
+			updated, cmd := m.Update(tt.msg)
+			m = updated.(input_select.Model)
+
+			if !m.Cancelled() {
+				t.Fatal("Cancelled() = false, want true")
+			}
+			if m.Done() {
+				t.Fatal("Done() = true, want false")
+			}
+			if m.Selected() != "" {
+				t.Fatalf("Selected() = %q, want empty string", m.Selected())
+			}
+			if cmd == nil {
+				t.Fatal("expected quit command on cancel")
+			}
+			if _, ok := cmd().(tea.QuitMsg); !ok {
+				t.Fatalf("expected tea.QuitMsg, got %T", cmd())
+			}
+
+			// Further updates after Cancelled are ignored
+			updated, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+			m = updated.(input_select.Model)
+			if cmd != nil || m.Done() {
+				t.Fatalf("expected no-op after cancel, got done=%v cmd=%v", m.Done(), cmd)
+			}
+		})
+	}
+}
+
+func TestModel_EmptyOptions(t *testing.T) {
+	m := input_select.NewModel(tokens.MonochromeTheme(), "Pick:", nil)
+	if m.Selected() != "" {
+		t.Fatalf("Selected() = %q, want empty string", m.Selected())
+	}
+
+	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	m = updated.(input_select.Model)
+	if cmd != nil || m.Done() {
+		t.Fatalf("expected Enter on empty options to be no-op, got done=%v cmd=%v", m.Done(), cmd)
+	}
+
+	view := m.View()
+	if view.Content != "Pick:" {
+		t.Fatalf("View().Content = %q, want %q", view.Content, "Pick:")
+	}
+}
+
+func TestModel_ViewMonochromeAndColor(t *testing.T) {
+	mono := input_select.NewModel(tokens.MonochromeTheme(), "Pick one:", []string{"Alpha", "Beta", "Gamma"})
+	v := mono.View()
+	if strings.Contains(v.Content, "\x1b[") {
+		t.Fatalf("unexpected ANSI escape in monochrome view: %q", v.Content)
+	}
+
+	want := "Pick one:\n> Alpha\n\n  Beta\n\n  Gamma"
+	if v.Content != want {
+		t.Fatalf("monochrome view mismatch:\ngot:  %q\nwant: %q", v.Content, want)
+	}
+	if strings.HasSuffix(v.Content, "\n") {
+		t.Fatalf("view should not have trailing newline: %q", v.Content)
+	}
+
+	updated, _ := mono.Update(tea.KeyPressMsg{Code: 'j', Text: "j"})
+	mono = updated.(input_select.Model)
+	wantMoved := "Pick one:\n  Alpha\n\n> Beta\n\n  Gamma"
+	if got := mono.View().Content; got != wantMoved {
+		t.Fatalf("moved view mismatch:\ngot:  %q\nwant: %q", got, wantMoved)
+	}
+
+	// Colored dark and light themes should include ANSI color escapes when rendered
+	for _, theme := range []tokens.Theme{
+		tokens.ThemeForMode(tokens.ModeDark),
+		tokens.ThemeForMode(tokens.ModeLight),
+	} {
+		colored := input_select.NewModel(theme, "Pick one:", []string{"Alpha", "Beta"})
+		cv := colored.View()
+		if !strings.Contains(cv.Content, "\x1b[") {
+			t.Fatalf("expected ANSI color codes for %s theme view: %q", theme.Mode, cv.Content)
+		}
+		if !strings.Contains(cv.Content, "Pick one:") || !strings.Contains(cv.Content, "> ") || !strings.Contains(cv.Content, "Alpha") || !strings.Contains(cv.Content, "  ") || !strings.Contains(cv.Content, "Beta") {
+			t.Fatalf("colored view missing expected text: %q", cv.Content)
+		}
+		if strings.HasSuffix(cv.Content, "\n") {
+			t.Fatalf("colored view should not have trailing newline: %q", cv.Content)
+		}
+		if cv.AltScreen {
+			t.Fatal("expected inline view (AltScreen=false)")
+		}
+		if cv.Cursor != nil {
+			t.Fatal("expected hidden cursor (Cursor=nil)")
+		}
+	}
+}
+
 func TestRun_Selection(t *testing.T) {
 	theme := tokens.MonochromeTheme()
 
-	// Simulate user pressing "Enter" (ASCII 13) immediately
+	// Simulate user pressing "Enter" (CR) immediately
 	harness := testutil.NewTUIHarness()
-	harness.WriteInput([]byte{13})
+	harness.WriteInput([]byte{'\r'})
 
 	s := input_select.New(theme, "Prompt", []string{"Option 1", "Option 2"})
-	s.SetInput(harness.In)
-	s.SetOutput(harness.Out)
-	s.SetTermStateFuncs(testutil.MockMakeRaw, testutil.MockRestoreRaw)
+	configureTestSelector(t, s, harness)
 
 	choice, err := s.Run()
 	if err != nil {
@@ -52,14 +299,31 @@ func TestRun_Selection(t *testing.T) {
 func TestRun_Navigation(t *testing.T) {
 	theme := tokens.MonochromeTheme()
 
-	// Simulate: Down Arrow (Escape [ B), then Enter (13)
+	// Simulate: Down Arrow (ESC [ B), then Enter
 	harness := testutil.NewTUIHarness()
-	harness.WriteInput([]byte{27, 91, 66, 13})
+	harness.WriteInput([]byte("\x1b[B\r"))
 
 	s := input_select.New(theme, "Prompt", []string{"Option 1", "Option 2"})
-	s.SetInput(harness.In)
-	s.SetOutput(harness.Out)
-	s.SetTermStateFuncs(testutil.MockMakeRaw, testutil.MockRestoreRaw)
+	configureTestSelector(t, s, harness)
+
+	choice, err := s.Run()
+	if err != nil {
+		t.Fatalf("Run returned error: %v", err)
+	}
+
+	if choice != "Option 2" {
+		t.Errorf("Expected 'Option 2', got '%s'", choice)
+	}
+}
+
+func TestRun_VimNavigation(t *testing.T) {
+	theme := tokens.MonochromeTheme()
+
+	harness := testutil.NewTUIHarness()
+	harness.WriteInput([]byte("jjk\r"))
+
+	s := input_select.New(theme, "Prompt", []string{"Option 1", "Option 2", "Option 3"})
+	configureTestSelector(t, s, harness)
 
 	choice, err := s.Run()
 	if err != nil {
@@ -76,12 +340,10 @@ func TestRun_NavigationBounds(t *testing.T) {
 
 	// Simulate: Up Arrow (should stay at 0), then Enter
 	harness := testutil.NewTUIHarness()
-	harness.WriteInput([]byte{27, 91, 65, 13})
+	harness.WriteInput([]byte("\x1b[A\r"))
 
 	s := input_select.New(theme, "Prompt", []string{"Option 1", "Option 2"})
-	s.SetInput(harness.In)
-	s.SetOutput(harness.Out)
-	s.SetTermStateFuncs(testutil.MockMakeRaw, testutil.MockRestoreRaw)
+	configureTestSelector(t, s, harness)
 
 	choice, err := s.Run()
 	if err != nil {
@@ -101,9 +363,22 @@ func TestRun_Cancellation(t *testing.T) {
 	harness.WriteInput([]byte{3})
 
 	s := input_select.New(theme, "Prompt", []string{"Option 1", "Option 2"})
-	s.SetInput(harness.In)
-	s.SetOutput(harness.Out)
-	s.SetTermStateFuncs(testutil.MockMakeRaw, testutil.MockRestoreRaw)
+	configureTestSelector(t, s, harness)
+
+	_, err := s.Run()
+	if !errors.Is(err, input_select.ErrCancelled) {
+		t.Errorf("Expected ErrCancelled, got '%v'", err)
+	}
+}
+
+func TestRun_EscCancellation(t *testing.T) {
+	theme := tokens.MonochromeTheme()
+
+	harness := testutil.NewTUIHarness()
+	harness.WriteInput([]byte{27})
+
+	s := input_select.New(theme, "Prompt", []string{"Option 1", "Option 2"})
+	configureTestSelector(t, s, harness)
 
 	_, err := s.Run()
 	if !errors.Is(err, input_select.ErrCancelled) {
@@ -114,13 +389,17 @@ func TestRun_Cancellation(t *testing.T) {
 func TestRun_ReadError(t *testing.T) {
 	theme := tokens.MonochromeTheme()
 
-	// Mock reader that returns error
 	errReader := &testutil.ErroredReader{Err: fmt.Errorf("read error")}
+	harness := testutil.NewTUIHarness()
 
 	s := input_select.New(theme, "Prompt", []string{"A"})
 	s.SetInput(errReader)
-	s.SetOutput(testutil.NewTUIHarness().Out) // Dummy output
-	s.SetTermStateFuncs(testutil.MockMakeRaw, testutil.MockRestoreRaw)
+	s.SetOutput(harness.Out)
+	s.SetProgramOptions(
+		tea.WithContext(newTestContext(t)),
+		tea.WithWindowSize(80, 24),
+		tea.WithoutSignals(),
+	)
 
 	_, err := s.Run()
 	if err == nil {
@@ -156,20 +435,69 @@ func TestRun_PipedInput(t *testing.T) {
 	}
 }
 
+func TestRun_NOColorOverrideAndMonochrome(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+
+	t.Run("MonochromeTheme strips ANSI color", func(t *testing.T) {
+		harness := testutil.NewTUIHarness()
+		harness.WriteInput([]byte{'\r'})
+
+		s := input_select.New(tokens.MonochromeTheme(), "Prompt", []string{"A", "B"})
+		configureTestSelector(t, s, harness)
+
+		if _, err := s.Run(); err != nil {
+			t.Fatalf("Run failed: %v", err)
+		}
+		if strings.Contains(harness.Output(), "\x1b[38;") {
+			t.Fatalf("expected no foreground color ANSI sequences in monochrome output, got %q", harness.Output())
+		}
+	})
+
+	t.Run("Explicit color theme overrides NO_COLOR", func(t *testing.T) {
+		harness := testutil.NewTUIHarness()
+		harness.WriteInput([]byte{'\r'})
+
+		s := input_select.New(tokens.DefaultTheme(), "Prompt", []string{"A", "B"})
+		configureTestSelector(t, s, harness)
+
+		if _, err := s.Run(); err != nil {
+			t.Fatalf("Run failed: %v", err)
+		}
+		if !strings.Contains(harness.Output(), "\x1b[38;") {
+			t.Fatalf("expected TrueColor ANSI foreground sequences when theme.IsColor=true despite NO_COLOR=1, got %q", harness.Output())
+		}
+	})
+}
+
 func TestRun_NoGapAfterSelection(t *testing.T) {
 	harness := testutil.NewTUIHarness()
-	harness.WriteInput([]byte{13})
+	harness.WriteInput([]byte{'\r'})
 
 	s := input_select.New(tokens.MonochromeTheme(), "Prompt", []string{"A", "B"})
-	s.SetInput(harness.In)
-	s.SetOutput(harness.Out)
+	configureTestSelector(t, s, harness)
 
 	if _, err := s.Run(); err != nil {
 		t.Fatal(err)
 	}
-	// The cursor must rest on the line right below the last option.
-	if want := "  B\r\n\x1b[?25h"; !strings.HasSuffix(harness.Output(), want) {
-		t.Errorf("Output ends with %q, want suffix %q", harness.Output(), want)
+	normalized := strings.ReplaceAll(harness.Output(), "\r\n", "\n")
+	if !strings.Contains(normalized, "Prompt\n> A\n\n  B") && !strings.Contains(normalized, "Prompt\n> A\n\n\x1b[DB") {
+		t.Fatalf("expected clean option spacing in output, got %q", harness.Output())
+	}
+	// After the last option ("B"), Bubble Tea must advance to the next line
+	// before EraseScreenBelow so "  B" is preserved and there is no stray gap.
+	idx := strings.LastIndex(normalized, "B")
+	if idx == -1 {
+		t.Fatalf("missing last option in output: %q", harness.Output())
+	}
+	tail := normalized[idx+1:]
+	if strings.Contains(tail, "\n\n") {
+		t.Fatalf("unexpected stray blank line after last option in %q", tail)
+	}
+	if !strings.Contains(tail, "\n\x1b[J") {
+		t.Fatalf("expected newline before EraseScreenBelow so last option is not overwritten, got %q", tail)
+	}
+	if !strings.Contains(tail, "\x1b[?25h") {
+		t.Fatalf("expected cursor to be restored on exit, got %q", tail)
 	}
 }
 

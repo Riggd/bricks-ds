@@ -46,12 +46,14 @@ go run ./.agent/skills/tui-audit/scripts
 > Tracked in `README.md`: *"Version 0.2 moves the components onto Bubble Tea v2."*
 
 ### 2.1 Add Bubble Tea v2 Dependency & Shared Model Conventions
+- **Status:** Done — added `charm.land/bubbletea/v2` (`v2.4.1`), `charm.land/lipgloss/v2` (`v2.1.1`), and `charm.land/bubbles/v2` (`v2.2.2`) to `go.mod` (upgrading Go directive to `1.26.0`) and documented conventions in `docs/BUBBLETEA_V2_CONVENTIONS.md`.
 - **Scope:**
   - Add Bubble Tea v2 (and Lip Gloss / Bubbles if needed) to `go.mod`.
   - Define standard component interface/conventions (how `tokens.Theme`, `output.Manager`, `NO_COLOR`, and `Ctrl+C` / exit code `130` integrate with Bubble Tea v2 models).
 - **Done when:** Conventions are documented and `go.mod` builds cleanly.
 
 ### 2.2 Migrate Existing Components
+- **Status:** Done — both components migrated to Bubble Tea v2 + Lip Gloss v2 (`tea.Model` + standalone wrappers) with passing `-race` tests and `0` `tui-audit` violations.
 - **`pkg/components/input_select`**
   - Port interactive selection to Bubble Tea v2 while preserving `ErrNoOptions`, `ErrNotTerminal`, and `ErrCancelled` semantics.
   - Update `input_select_test.go` and `examples/main.go`.
@@ -61,6 +63,7 @@ go run ./.agent/skills/tui-audit/scripts
 - **Done when:** Both components pass `go test -race ./...` and `tui-audit` with zero regressions.
 
 ### 2.3 Update Scaffolding Skill & Test Utilities
+- **Status:** Done — added Bubble Tea v2 test helpers in `pkg/testutil/bubbletea.go` (removing legacy `MockMakeRaw`/`MockRestoreRaw` from `pkg/testutil/tui.go`) and updated `.agent/skills/create-component/` to scaffold Bubble Tea v2 components cleanly.
 - **Scope:**
   - Update `.agent/skills/create-component/` templates/scripts so newly generated components use Bubble Tea v2 patterns by default.
   - Update `pkg/testutil/tui.go` helpers for testing Bubble Tea v2 models.
