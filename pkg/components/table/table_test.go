@@ -1,0 +1,607 @@
+package table_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/riggd/bricks-ds/pkg/components/table"
+	"github.com/riggd/bricks-ds/pkg/testutil"
+	"github.com/riggd/bricks-ds/pkg/tokens"
+)
+
+func sampleColumns() []table.Column {
+	return []table.Column{
+		{Title: "ID", Width: 4},
+		{Title: "Service", Width: 12},
+		{Title: "Status", Width: 8},
+	}
+}
+
+func sampleRows() []table.Row {
+	return []table.Row{
+		{"1", "api-gateway", "healthy"},
+		{"2", "auth-worker", "degraded"},
+		{"3", "billing-db", "healthy"},
+		{"4", "cache-node", "offline"},
+	}
+}
+
+func newTestContext(t *testing.T) context.Context {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+	t.Cleanup(cancel)
+	return ctx
+}
+
+func configureTestTable(t *testing.T, tbl *table.Table, harness *testutil.TUIHarness) {
+	t.Helper()
+	tbl.SetInput(harness.In)
+	tbl.SetOutput(harness.Out)
+	tbl.SetProgramOptions(
+		tea.WithContext(newTestContext(t)),
+		tea.WithWindowSize(80, 24),
+		tea.WithoutSignals(),
+	)
+}
+
+func TestNewModel(t *testing.T) {
+	cols := sampleColumns()
+	rows := sampleRows()
+	m := table.NewModel(tokens.MonochromeTheme(), cols, rows)
+
+	if cmd := m.Init(); cmd != nil {
+		t.Fatalf("expected nil Init cmd, got %v", cmd)
+	}
+	if m.Cursor() != 0 {
+		t.Errorf("Cursor() = %d, want 0", m.Cursor())
+	}
+	if !m.Focused() {
+		t.Error("Focused() = false, want true by default")
+	}
+	if m.Done() {
+		t.Error("Done() = true, want false initially")
+	}
+	if m.Cancelled() {
+		t.Error("Cancelled() = true, want false initially")
+	}
+	if got := m.SelectedRow(); !slices.Equal(got, rows[0]) {
+		t.Errorf("SelectedRow() = %v, want %v", got, rows[0])
+	}
+
+	// Mutating caller slices or returned defensive copies must not affect model.
+	cols[0].Title = "MUTATED"
+	rows[0][1] = "MUTATED"
+	if got := m.Columns()[0].Title; got != "ID" {
+		t.Errorf("Columns()[0].Title = %q, want %q", got, "ID")
+	}
+	if got := m.Rows()[0][1]; got != "api-gateway" {
+		t.Errorf("Rows()[0][1] = %q, want %q", got, "api-gateway")
+	}
+	sel := m.SelectedRow()
+	sel[1] = "MUTATED"
+	if got := m.SelectedRow()[1]; got != "api-gateway" {
+		t.Errorf("SelectedRow() did not return defensive copy; got %q", got)
+	}
+}
+
+func TestModel_Options(t *testing.T) {
+	cols := sampleColumns()
+	rows := sampleRows()
+
+	t.Run("WithFocused(false)", func(t *testing.T) {
+		m := table.NewModel(tokens.MonochromeTheme(), cols, rows, table.WithFocused(false))
+		if m.Focused() {
+			t.Fatal("Focused() = true, want false")
+		}
+
+		// Navigation and Enter are ignored while blurred.
+		updated, cmd := m.Update(testutil.KeyPress(tea.KeyDown))
+		m = updated.(table.Model)
+		if cmd != nil || m.Cursor() != 0 {
+			t.Fatalf("expected blurred table to ignore KeyDown; cursor=%d cmd=%v", m.Cursor(), cmd)
+		}
+
+		updated, cmd = m.Update(testutil.KeyPress(tea.KeyEnter))
+		m = updated.(table.Model)
+		if cmd != nil || m.Done() {
+			t.Fatalf("expected blurred table to ignore Enter; done=%v cmd=%v", m.Done(), cmd)
+		}
+
+		// Focusing re-enables interaction.
+		m.Focus()
+		if !m.Focused() {
+			t.Fatal("Focused() = false after Focus()")
+		}
+		updated, _ = m.Update(testutil.KeyPress('j'))
+		m = updated.(table.Model)
+		if m.Cursor() != 1 {
+			t.Fatalf("Cursor() = %d, want 1 after Focus()", m.Cursor())
+		}
+
+		m.Blur()
+		if m.Focused() {
+			t.Fatal("Focused() = true after Blur()")
+		}
+	})
+
+	t.Run("WithHeight and WithWidth", func(t *testing.T) {
+		m := table.NewModel(tokens.MonochromeTheme(), cols, rows, table.WithHeight(4), table.WithWidth(20))
+		rendered := m.Render()
+		lines := strings.Split(rendered, "\n")
+		if len(lines) != 4 {
+			t.Fatalf("expected 4 lines (2 header + 2 rows) with WithHeight(4), got %d:\n%s", len(lines), rendered)
+		}
+		if strings.Contains(rendered, "billing-db") {
+			t.Fatalf("expected row 3 to be outside 2-row viewport, got:\n%s", rendered)
+		}
+	})
+}
+
+func TestModel_NavigationAndBounds(t *testing.T) {
+	m := table.NewModel(tokens.MonochromeTheme(), sampleColumns(), sampleRows())
+
+	// Clamp at top.
+	for _, msg := range []tea.Msg{
+		testutil.KeyPress(tea.KeyUp),
+		testutil.KeyPress('k'),
+	} {
+		updated, cmd := m.Update(msg)
+		m = updated.(table.Model)
+		if cmd != nil {
+			t.Fatalf("unexpected cmd on clamped up: %v", cmd)
+		}
+		if m.Cursor() != 0 {
+			t.Fatalf("Cursor() = %d, want 0", m.Cursor())
+		}
+	}
+
+	// Move down with KeyDown and 'j'.
+	updated, cmd := m.Update(testutil.KeyPress(tea.KeyDown))
+	m = updated.(table.Model)
+	if cmd != nil || m.Cursor() != 1 {
+		t.Fatalf("after KeyDown: cursor=%d cmd=%v", m.Cursor(), cmd)
+	}
+
+	updated, cmd = m.Update(testutil.KeyPress('j'))
+	m = updated.(table.Model)
+	if cmd != nil || m.Cursor() != 2 {
+		t.Fatalf("after 'j': cursor=%d cmd=%v", m.Cursor(), cmd)
+	}
+
+	// Jump to bottom with 'G' and 'end', clamp at last row.
+	updated, cmd = m.Update(testutil.KeyPress('G'))
+	m = updated.(table.Model)
+	if cmd != nil || m.Cursor() != 3 {
+		t.Fatalf("after 'G': cursor=%d cmd=%v", m.Cursor(), cmd)
+	}
+
+	for _, msg := range []tea.Msg{
+		testutil.KeyPress(tea.KeyDown),
+		testutil.KeyPress('j'),
+		testutil.KeyPress(tea.KeyEnd),
+	} {
+		updated, cmd = m.Update(msg)
+		m = updated.(table.Model)
+		if cmd != nil || m.Cursor() != 3 {
+			t.Fatalf("after clamped bottom (%v): cursor=%d cmd=%v", msg, m.Cursor(), cmd)
+		}
+	}
+
+	// Move up with 'k' and KeyUp.
+	updated, cmd = m.Update(testutil.KeyPress('k'))
+	m = updated.(table.Model)
+	if cmd != nil || m.Cursor() != 2 {
+		t.Fatalf("after 'k': cursor=%d cmd=%v", m.Cursor(), cmd)
+	}
+
+	updated, cmd = m.Update(testutil.KeyPress(tea.KeyUp))
+	m = updated.(table.Model)
+	if cmd != nil || m.Cursor() != 1 {
+		t.Fatalf("after KeyUp: cursor=%d cmd=%v", m.Cursor(), cmd)
+	}
+
+	// Jump to top with 'g' and 'home'.
+	updated, cmd = m.Update(testutil.KeyPress('g'))
+	m = updated.(table.Model)
+	if cmd != nil || m.Cursor() != 0 {
+		t.Fatalf("after 'g': cursor=%d cmd=%v", m.Cursor(), cmd)
+	}
+
+	updated, _ = m.Update(testutil.KeyPress('G'))
+	m = updated.(table.Model)
+	updated, cmd = m.Update(testutil.KeyPress(tea.KeyHome))
+	m = updated.(table.Model)
+	if cmd != nil || m.Cursor() != 0 {
+		t.Fatalf("after KeyHome: cursor=%d cmd=%v", m.Cursor(), cmd)
+	}
+}
+
+func TestModel_Confirm(t *testing.T) {
+	rows := sampleRows()
+	m := table.NewModel(tokens.MonochromeTheme(), sampleColumns(), rows)
+
+	updated, _ := m.Update(testutil.KeyPress(tea.KeyDown))
+	m = updated.(table.Model)
+
+	updated, cmd := m.Update(testutil.KeyPress(tea.KeyEnter))
+	m = updated.(table.Model)
+
+	if !m.Done() {
+		t.Fatal("Done() = false, want true")
+	}
+	if m.Cancelled() {
+		t.Fatal("Cancelled() = true, want false")
+	}
+	if got := m.SelectedRow(); !slices.Equal(got, rows[1]) {
+		t.Fatalf("SelectedRow() = %v, want %v", got, rows[1])
+	}
+	testutil.AssertQuitCmd(t, cmd)
+
+	// Further updates after Done are ignored.
+	updated, cmd = m.Update(testutil.KeyPress(tea.KeyUp))
+	m = updated.(table.Model)
+	if cmd != nil || m.Cursor() != 1 {
+		t.Fatalf("expected no-op after done, got cursor=%d cmd=%v", m.Cursor(), cmd)
+	}
+}
+
+func TestModel_Cancellation(t *testing.T) {
+	tests := []struct {
+		name string
+		msg  tea.Msg
+	}{
+		{name: "Ctrl+C", msg: testutil.CtrlKey('c')},
+		{name: "Esc", msg: testutil.KeyPress(tea.KeyEsc)},
+		{name: "InterruptMsg", msg: tea.InterruptMsg{}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := table.NewModel(tokens.MonochromeTheme(), sampleColumns(), sampleRows())
+			updated, cmd := m.Update(tt.msg)
+			m = updated.(table.Model)
+
+			if !m.Cancelled() {
+				t.Fatal("Cancelled() = false, want true")
+			}
+			if m.Done() {
+				t.Fatal("Done() = true, want false")
+			}
+			if m.SelectedRow() != nil {
+				t.Fatalf("SelectedRow() = %v, want nil", m.SelectedRow())
+			}
+			testutil.AssertQuitCmd(t, cmd)
+
+			// Further updates after Cancelled are ignored.
+			updated, cmd = m.Update(testutil.KeyPress(tea.KeyEnter))
+			m = updated.(table.Model)
+			if cmd != nil || m.Done() {
+				t.Fatalf("expected no-op after cancel, got done=%v cmd=%v", m.Done(), cmd)
+			}
+		})
+	}
+}
+
+func TestModel_EmptyRowsAndSetRows(t *testing.T) {
+	m := table.NewModel(tokens.MonochromeTheme(), sampleColumns(), nil)
+	if m.SelectedRow() != nil {
+		t.Fatalf("SelectedRow() = %v, want nil", m.SelectedRow())
+	}
+
+	updated, cmd := m.Update(testutil.KeyPress(tea.KeyEnter))
+	m = updated.(table.Model)
+	if cmd != nil || m.Done() {
+		t.Fatalf("expected Enter on empty rows to be no-op, got done=%v cmd=%v", m.Done(), cmd)
+	}
+
+	// Render with zero rows shows headers without trailing newline or ANSI codes.
+	rendered := m.Render()
+	testutil.AssertNoANSI(t, rendered)
+	if !strings.Contains(rendered, "ID") || !strings.Contains(rendered, "Service") {
+		t.Fatalf("expected column headers in empty table render, got %q", rendered)
+	}
+	if strings.HasSuffix(rendered, "\n") {
+		t.Fatalf("render should not have trailing newline: %q", rendered)
+	}
+
+	// Populate rows dynamically via SetRows.
+	newRows := sampleRows()[:2]
+	m.SetRows(newRows)
+	if len(m.Rows()) != 2 {
+		t.Fatalf("len(Rows()) = %d, want 2", len(m.Rows()))
+	}
+	if got := m.SelectedRow(); !slices.Equal(got, newRows[0]) {
+		t.Fatalf("SelectedRow() = %v, want %v", got, newRows[0])
+	}
+	afterRender := m.Render()
+	if !strings.Contains(afterRender, "api-gateway") || !strings.Contains(afterRender, "auth-worker") {
+		t.Fatalf("expected dynamically added rows in render, got:\n%s", afterRender)
+	}
+}
+
+func TestRender_MonochromeAndColor(t *testing.T) {
+	cols := sampleColumns()
+	rows := sampleRows()
+
+	t.Run("Monochrome zero ANSI", func(t *testing.T) {
+		m := table.NewModel(tokens.MonochromeTheme(), cols, rows)
+		v := m.View()
+		testutil.AssertNoANSI(t, v.Content)
+
+		tbl := table.New(tokens.MonochromeTheme(), cols, rows)
+		static := tbl.Render()
+		testutil.AssertNoANSI(t, static)
+
+		if v.Content != static {
+			t.Fatalf("Model.View().Content != Table.Render():\nmodel:\n%s\ntable:\n%s", v.Content, static)
+		}
+		if strings.HasSuffix(static, "\n") {
+			t.Fatalf("static render should not end with newline: %q", static)
+		}
+		for _, want := range []string{"ID", "Service", "Status", "api-gateway", "auth-worker", "billing-db", "cache-node"} {
+			if !strings.Contains(static, want) {
+				t.Fatalf("static render missing %q:\n%s", want, static)
+			}
+		}
+	})
+
+	t.Run("Color dark and light themes", func(t *testing.T) {
+		for _, theme := range []tokens.Theme{
+			tokens.ThemeForMode(tokens.ModeDark),
+			tokens.ThemeForMode(tokens.ModeLight),
+		} {
+			m := table.NewModel(theme, cols, rows)
+			v := m.View()
+			if !strings.Contains(v.Content, "\x1b[") {
+				t.Fatalf("expected ANSI color codes for %s theme view: %q", theme.Mode, v.Content)
+			}
+			if v.AltScreen {
+				t.Fatal("expected inline view (AltScreen=false)")
+			}
+			if v.Cursor != nil {
+				t.Fatal("expected hidden cursor (Cursor=nil)")
+			}
+			if strings.HasSuffix(v.Content, "\n") {
+				t.Fatalf("colored view should not have trailing newline: %q", v.Content)
+			}
+
+			tbl := table.New(theme, cols, rows)
+			static := tbl.Render()
+			if !strings.Contains(static, "\x1b[") {
+				t.Fatalf("expected ANSI color codes for %s theme static render: %q", theme.Mode, static)
+			}
+			for _, want := range []string{"ID", "Service", "Status", "api-gateway", "cache-node"} {
+				if !strings.Contains(static, want) {
+					t.Fatalf("colored static render missing %q:\n%s", want, static)
+				}
+			}
+		}
+	})
+}
+
+func TestRun_SelectionAndNavigation(t *testing.T) {
+	rows := sampleRows()
+
+	t.Run("Immediate Enter selects first row", func(t *testing.T) {
+		harness := testutil.NewTUIHarness()
+		harness.WriteInput([]byte{'\r'})
+
+		tbl := table.New(tokens.MonochromeTheme(), sampleColumns(), rows)
+		configureTestTable(t, tbl, harness)
+
+		got, err := tbl.Run()
+		if err != nil {
+			t.Fatalf("Run returned error: %v", err)
+		}
+		if !slices.Equal(got, rows[0]) {
+			t.Fatalf("got %v, want %v", got, rows[0])
+		}
+	})
+
+	t.Run("Arrow navigation", func(t *testing.T) {
+		harness := testutil.NewTUIHarness()
+		harness.WriteInput([]byte("\x1b[B\r"))
+
+		tbl := table.New(tokens.MonochromeTheme(), sampleColumns(), rows)
+		configureTestTable(t, tbl, harness)
+
+		got, err := tbl.Run()
+		if err != nil {
+			t.Fatalf("Run returned error: %v", err)
+		}
+		if !slices.Equal(got, rows[1]) {
+			t.Fatalf("got %v, want %v", got, rows[1])
+		}
+	})
+
+	t.Run("Vim navigation and bounds", func(t *testing.T) {
+		harness := testutil.NewTUIHarness()
+		harness.WriteInput([]byte("Gk\r"))
+
+		tbl := table.New(tokens.MonochromeTheme(), sampleColumns(), rows)
+		configureTestTable(t, tbl, harness)
+
+		got, err := tbl.Run()
+		if err != nil {
+			t.Fatalf("Run returned error: %v", err)
+		}
+		if !slices.Equal(got, rows[2]) {
+			t.Fatalf("got %v, want %v", got, rows[2])
+		}
+	})
+
+	t.Run("Top clamp", func(t *testing.T) {
+		harness := testutil.NewTUIHarness()
+		harness.WriteInput([]byte("\x1b[A\r"))
+
+		tbl := table.New(tokens.MonochromeTheme(), sampleColumns(), rows)
+		configureTestTable(t, tbl, harness)
+
+		got, err := tbl.Run()
+		if err != nil {
+			t.Fatalf("Run returned error: %v", err)
+		}
+		if !slices.Equal(got, rows[0]) {
+			t.Fatalf("got %v, want %v", got, rows[0])
+		}
+	})
+}
+
+func TestRun_CancellationAndErrors(t *testing.T) {
+	t.Run("Ctrl+C returns ErrCancelled", func(t *testing.T) {
+		harness := testutil.NewTUIHarness()
+		harness.WriteInput([]byte{3})
+
+		tbl := table.New(tokens.MonochromeTheme(), sampleColumns(), sampleRows())
+		configureTestTable(t, tbl, harness)
+
+		got, err := tbl.Run()
+		if !errors.Is(err, table.ErrCancelled) {
+			t.Fatalf("Expected ErrCancelled, got %v", err)
+		}
+		if got != nil {
+			t.Fatalf("Expected nil row on cancel, got %v", got)
+		}
+	})
+
+	t.Run("Esc returns ErrCancelled", func(t *testing.T) {
+		harness := testutil.NewTUIHarness()
+		harness.WriteInput([]byte{27})
+
+		tbl := table.New(tokens.MonochromeTheme(), sampleColumns(), sampleRows())
+		configureTestTable(t, tbl, harness)
+
+		got, err := tbl.Run()
+		if !errors.Is(err, table.ErrCancelled) {
+			t.Fatalf("Expected ErrCancelled, got %v", err)
+		}
+		if got != nil {
+			t.Fatalf("Expected nil row on esc, got %v", got)
+		}
+	})
+
+	t.Run("ErrNoRows", func(t *testing.T) {
+		tbl := table.New(tokens.MonochromeTheme(), sampleColumns(), nil)
+		if _, err := tbl.Run(); !errors.Is(err, table.ErrNoRows) {
+			t.Fatalf("Expected ErrNoRows, got %v", err)
+		}
+	})
+
+	t.Run("ErrNotTerminal with zero output", func(t *testing.T) {
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer r.Close()
+		defer w.Close()
+
+		harness := testutil.NewTUIHarness()
+		tbl := table.New(tokens.MonochromeTheme(), sampleColumns(), sampleRows())
+		tbl.SetInput(r)
+		tbl.SetOutput(harness.Out)
+
+		if _, err := tbl.Run(); !errors.Is(err, table.ErrNotTerminal) {
+			t.Fatalf("Expected ErrNotTerminal, got %v", err)
+		}
+		if harness.Output() != "" {
+			t.Fatalf("Expected no output on non-terminal error, got %q", harness.Output())
+		}
+	})
+
+	t.Run("ReadError", func(t *testing.T) {
+		errReader := &testutil.ErroredReader{Err: fmt.Errorf("read error")}
+		harness := testutil.NewTUIHarness()
+
+		tbl := table.New(tokens.MonochromeTheme(), sampleColumns(), sampleRows())
+		tbl.SetInput(errReader)
+		tbl.SetOutput(harness.Out)
+		tbl.SetProgramOptions(
+			tea.WithContext(newTestContext(t)),
+			tea.WithWindowSize(80, 24),
+			tea.WithoutSignals(),
+		)
+
+		if _, err := tbl.Run(); err == nil {
+			t.Fatal("Expected error on read failure, got nil")
+		}
+	})
+}
+
+func TestRun_NOColorOverrideAndMonochrome(t *testing.T) {
+	t.Setenv("NO_COLOR", "1")
+
+	t.Run("MonochromeTheme strips ANSI color", func(t *testing.T) {
+		harness := testutil.NewTUIHarness()
+		harness.WriteInput([]byte{'\r'})
+
+		tbl := table.New(tokens.MonochromeTheme(), sampleColumns(), sampleRows())
+		configureTestTable(t, tbl, harness)
+
+		if _, err := tbl.Run(); err != nil {
+			t.Fatalf("Run failed: %v", err)
+		}
+		if strings.Contains(harness.Output(), "\x1b[38;") {
+			t.Fatalf("expected no foreground color ANSI sequences in monochrome output, got %q", harness.Output())
+		}
+	})
+
+	t.Run("Explicit color theme overrides NO_COLOR", func(t *testing.T) {
+		harness := testutil.NewTUIHarness()
+		harness.WriteInput([]byte{'\r'})
+
+		tbl := table.New(tokens.DefaultTheme(), sampleColumns(), sampleRows())
+		configureTestTable(t, tbl, harness)
+
+		if _, err := tbl.Run(); err != nil {
+			t.Fatalf("Run failed: %v", err)
+		}
+		if !strings.Contains(harness.Output(), "\x1b[38;") {
+			t.Fatalf("expected TrueColor ANSI foreground sequences when theme.IsColor=true despite NO_COLOR=1, got %q", harness.Output())
+		}
+	})
+}
+
+func TestRun_CursorRestoredOnExit(t *testing.T) {
+	harness := testutil.NewTUIHarness()
+	harness.WriteInput([]byte{'\r'})
+
+	tbl := table.New(tokens.MonochromeTheme(), sampleColumns(), sampleRows())
+	configureTestTable(t, tbl, harness)
+
+	if _, err := tbl.Run(); err != nil {
+		t.Fatal(err)
+	}
+	out := harness.Output()
+	if !strings.Contains(out, "cache-node") {
+		t.Fatalf("expected last row in output, got %q", out)
+	}
+	if !strings.Contains(out, "\x1b[?25h") {
+		t.Fatalf("expected cursor to be restored on exit, got %q", out)
+	}
+}
+
+// ExampleNew demonstrates creating and rendering a static table.
+func ExampleNew() {
+	cols := []table.Column{
+		{Title: "ID", Width: 4},
+		{Title: "Name", Width: 10},
+	}
+	rows := []table.Row{
+		{"1", "Alpha"},
+		{"2", "Beta"},
+	}
+
+	tbl := table.New(tokens.MonochromeTheme(), cols, rows)
+	out := tbl.Render()
+	if strings.Contains(out, "Alpha") && strings.Contains(out, "Beta") {
+		fmt.Println("Table rendered successfully")
+	}
+	// Output: Table rendered successfully
+}

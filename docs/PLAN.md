@@ -74,6 +74,7 @@ go run ./.agent/skills/tui-audit/scripts
 ## Phase 3: v1.0 Readiness
 
 ### 3.1 Expand Component Library (Optional / As Prioritized)
+- **Status:** Done — added `text_input`, `confirm`, `progress`, `table`, and `badge` in `pkg/components/*`, each with Bubble Tea v2 `tea.Model` + standalone wrappers, unit tests, `examples/main.go`, and `0` `tui-audit` violations.
 - Candidate components using `.agent/skills/create-component/`:
   - Text input / confirmation prompt
   - Progress bar
