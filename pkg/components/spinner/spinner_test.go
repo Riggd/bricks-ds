@@ -2,11 +2,12 @@ package spinner_test
 
 import (
 	"fmt"
+	"sync"
 	"testing"
 	"time"
 
-	"bricks-ds/pkg/components/spinner"
-	"bricks-ds/pkg/tokens"
+	"github.com/riggd/bricks-ds/pkg/components/spinner"
+	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 
 func TestSpinner_StartStop(t *testing.T) {
@@ -82,12 +83,30 @@ func TestSpinner_Restart(t *testing.T) {
 	s.Stop()
 }
 
+// Run with -race to check the locking.
+func TestSpinner_ConcurrentStartStop(t *testing.T) {
+	s := spinner.New(tokens.MonochromeTheme(), spinner.VariantDots)
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			s.Start("Working")
+			s.Stop()
+		}()
+	}
+	wg.Wait()
+	if s.IsActive() {
+		t.Error("Spinner should not be active after all Stop() calls")
+	}
+}
+
 func TestNew_Variants(t *testing.T) {
 	theme := tokens.DefaultTheme()
 
 	tests := []struct {
-		name          string
-		variant       spinner.SpinnerVariant
+		name           string
+		variant        spinner.SpinnerVariant
 		expectedFrames int
 	}{
 		{"Dots", spinner.VariantDots, 10},
@@ -110,14 +129,12 @@ func TestNew_Variants(t *testing.T) {
 func ExampleNew() {
 	theme := tokens.DefaultTheme()
 	s := spinner.New(theme, spinner.VariantDots)
-	
+
 	// Start and stop to demonstrate usage
 	s.Start("Loading...")
 	time.Sleep(10 * time.Millisecond) // Simulate work
 	s.Stop()
-	
+
 	fmt.Println("Done")
 	// Output: Done
 }
-
-

@@ -1,6 +1,7 @@
 {
   "name": "@riggd/bricks-ds",
   "version": "0.0.1",
+  "private": true,
   "description": "Bricks-DS TUI Kit",
   "bin": {
     "bricks-ds": "./bin/bricks-ds"

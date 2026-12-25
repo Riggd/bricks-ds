@@ -3,21 +3,24 @@ package tokens_test
 import (
 	"testing"
 
-	"bricks-ds/pkg/tokens"
+	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 
 func TestLoad(t *testing.T) {
 	tests := []struct {
 		name    string
 		noColor bool
+		env     string
 		want    bool // IsColor
 	}{
-		{"Default", false, true},
-		{"NoColor", true, false},
+		{"Default", false, "", true},
+		{"NoColor flag", true, "", false},
+		{"NO_COLOR env", false, "1", false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("NO_COLOR", tt.env)
 			got := tokens.Load(tt.noColor)
 			if got.IsColor != tt.want {
 				t.Errorf("Load(%v).IsColor = %v, want %v", tt.noColor, got.IsColor, tt.want)
@@ -73,8 +76,8 @@ func TestTheme_Colorize(t *testing.T) {
 
 func TestHexToRGB(t *testing.T) {
 	tests := []struct {
-		name string
-		hex  string
+		name    string
+		hex     string
 		r, g, b uint8
 	}{
 		{"White", "#FFFFFF", 255, 255, 255},

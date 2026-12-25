@@ -7,8 +7,8 @@
 
 ## Color & Accessibility
 - **NO_COLOR:** The application MUST respect the `NO_COLOR` environment variable.
-- **Flag Override:** The `--no-color` flag takes precedence over environment variables.
-- **Hardcoded ANSI:** NEVER hardcode ANSI escape codes (`\x1b[...]`). Use the approved `tokens` package or a library that handles `NO_COLOR` automatically.
+- **Flag Override:** An explicit `--no-color` flag (including `--no-color=false`) takes precedence over environment variables.
+- **Hardcoded ANSI:** NEVER hardcode ANSI escape codes (`\x1b[...]`). Use the approved `tokens` package for color, `internal/ansi` for cursor control, or a library that handles `NO_COLOR` automatically.
 
 ## Exit Codes
 - `0`: Success
@@ -17,4 +17,5 @@
 
 ## File Structure
 - `pkg/tokens`: Single source of truth for colors/styles.
+- `internal/ansi`: Cursor control sequences used by components.
 - `pkg/components`: reusable UI molecules.

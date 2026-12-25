@@ -1,6 +1,9 @@
 package tokens
 
-import "fmt"
+import (
+	"fmt"
+	"os"
+)
 
 // Theme defines the color palette for the TUI
 type Theme struct {
@@ -45,13 +48,17 @@ func MonochromeTheme() Theme {
 	}
 }
 
-// Load returns the appropriate theme based on the noColor flag
+// Load returns MonochromeTheme if noColor is true or the NO_COLOR environment
+// variable is set to a non-empty value (https://no-color.org). Otherwise it
+// returns DefaultTheme. To force color regardless of NO_COLOR, call
+// DefaultTheme directly.
 func Load(noColor bool) Theme {
-	if noColor {
+	if noColor || os.Getenv("NO_COLOR") != "" {
 		return MonochromeTheme()
 	}
 	return DefaultTheme()
 }
+
 // hexToRGB converts a hex string to r, g, b components
 func hexToRGB(hex string) (uint8, uint8, uint8) {
 	var r, g, b uint8

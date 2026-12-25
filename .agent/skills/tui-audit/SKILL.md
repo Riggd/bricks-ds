@@ -8,7 +8,7 @@ description: Scans Go source code for TUI accessibility violations.
 This skill provides tools to audit the codebase for Bricks-DS TUI standards compliance.
 
 ## Capabilities
-- Detect hardcoded ANSI escape codes.
+- Detect hardcoded ANSI escape codes outside `pkg/tokens` and `internal/ansi`.
 - Detect direct usage of `fmt.Print` / `fmt.Println` to stdout (instead of `fmt.Fprint(os.Stderr)` for UI).
 
 ## Usage
@@ -19,7 +19,9 @@ go run .agent/skills/tui-audit/scripts/audit.go
 ```
 
 ## Output
-The script outputs a JSON array of violations:
+The script exits with status 1 if it finds a `CRITICAL` violation or cannot read a file. `WARNING` does not fail the run.
+
+It outputs a JSON array of violations:
 ```json
 [
   {

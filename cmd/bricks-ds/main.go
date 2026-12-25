@@ -6,8 +6,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"bricks-ds/pkg/output"
-	"bricks-ds/pkg/tokens"
+	"github.com/riggd/bricks-ds/pkg/output"
+	"github.com/riggd/bricks-ds/pkg/tokens"
 
 	"github.com/spf13/cobra"
 )
@@ -35,8 +35,12 @@ func main() {
 		Run: func(cmd *cobra.Command, args []string) {
 			// Example usage
 			theme := tokens.Load(noColor)
+			if cmd.Flags().Changed("no-color") && !noColor {
+				// An explicit --no-color=false overrides NO_COLOR.
+				theme = tokens.DefaultTheme()
+			}
 			mgr := output.NewManager()
-			
+
 			mgr.PrintUI(fmt.Sprintf("Starting TUI Kit (Color: %v)", theme.IsColor))
 			if theme.IsColor {
 				// We paint the actual hex code string with its own color
@@ -47,7 +51,7 @@ func main() {
 	}
 
 	rootCmd.PersistentFlags().BoolVar(&noColor, "no-color", false, "Disable color output")
-	
+
 	if err := rootCmd.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

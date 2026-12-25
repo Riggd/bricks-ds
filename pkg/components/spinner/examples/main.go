@@ -2,10 +2,11 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"time"
 
-	"bricks-ds/pkg/components/spinner"
-	"bricks-ds/pkg/tokens"
+	"github.com/riggd/bricks-ds/pkg/components/spinner"
+	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 
 func main() {
@@ -23,21 +24,21 @@ func main() {
 		{"Pulse", spinner.VariantPulse},
 	}
 
-	fmt.Println("Starting spinner showcase...")
-	fmt.Println("----------------------------")
+	fmt.Fprintln(os.Stderr, "Starting spinner showcase...")
+	fmt.Fprintln(os.Stderr, "----------------------------")
 
 	for _, v := range variants {
-		fmt.Printf("Demonstrating %s variant:\n", v.name)
-		
+		fmt.Fprintf(os.Stderr, "Demonstrating %s variant:\n", v.name)
+
 		s := spinner.New(theme, v.variant)
 		s.Start(fmt.Sprintf("Loading with %s...", v.name))
-		
+
 		time.Sleep(2 * time.Second)
-		
+
 		s.Stop()
-		fmt.Println(" Done.")
-		fmt.Println()
+		fmt.Fprintln(os.Stderr, " Done.")
+		fmt.Fprintln(os.Stderr)
 	}
 
-	fmt.Println("Showcase complete!")
+	fmt.Fprintln(os.Stderr, "Showcase complete!")
 }
