@@ -19,3 +19,7 @@
 - `pkg/tokens`: Single source of truth for colors/styles.
 - `internal/ansi`: Cursor control sequences used by components.
 - `pkg/components`: reusable UI molecules.
+
+## Visual Verification
+- **Screenshots for New Functionality:** When adding or changing user-visible CLI/TUI behavior (components, colors, themes, flags, or layout), capture and share screenshots (or rendered previews) of the output so changes can be reviewed and validated from mobile sessions without running locally.
+- **Modes to Show:** For theme/color changes, show relevant modes (e.g., `dark`, `light`, and `--no-color` when applicable).

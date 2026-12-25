@@ -89,21 +89,22 @@ func MonochromeTheme() Theme {
 }
 
 // LoadForMode returns MonochromeTheme if noColor is true or NO_COLOR is set
-// to a non-empty value (https://no-color.org). Otherwise it resolves the
-// standard palette for mode.
+// to a non-empty value (https://no-color.org). Otherwise it resolves mode
+// (using DetectMode when mode is ModeAuto or empty) and returns the matching
+// adaptive palette.
 func LoadForMode(noColor bool, mode Mode) Theme {
 	if noColor || os.Getenv("NO_COLOR") != "" {
 		return MonochromeTheme()
 	}
-	return ThemeForMode(mode)
+	return ThemeForMode(ResolveMode(mode))
 }
 
 // Load returns MonochromeTheme if noColor is true or the NO_COLOR environment
 // variable is set to a non-empty value (https://no-color.org). Otherwise it
-// returns DefaultTheme. To force color regardless of NO_COLOR, call
-// DefaultTheme or ThemeForMode directly.
+// auto-detects the terminal mode (defaulting to ModeDark). To force color
+// regardless of NO_COLOR, call DefaultTheme or ThemeForMode directly.
 func Load(noColor bool) Theme {
-	return LoadForMode(noColor, ModeDark)
+	return LoadForMode(noColor, ModeAuto)
 }
 
 // hexToRGB converts a hex string to r, g, b components
