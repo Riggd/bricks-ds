@@ -1,7 +1,7 @@
 # Bricks-DS Project Plan & Roadmap
 
 > Reference document for orchestration sessions (`/teamwork`, `/goal`, or multi-agent workflows).
-> Current status: **v0.1.x (alpha)** on `main`.
+> Current status: **v0.2.0** on `main` (Phases 1 & 2 complete).
 
 ## Ground Rules & Verification
 
@@ -84,5 +84,30 @@ go run ./.agent/skills/tui-audit/scripts
 ### 3.2 API Freeze & Release Polish
 - **Scope:**
   - Audit public APIs across `pkg/tokens`, `pkg/components/*`, and `pkg/output` for consistency before removing the alpha notice in `README.md`.
-  - Ensure CI runs `go test -race ./...` and `go run ./.agent/skills/tui-audit/scripts` on every PR.
-  - Tag `v0.2.0` after Phase 2, and `v1.0.0` after API freeze.
+  - Keep CI (`go test -race ./...`, `go vet ./...`, `gofmt`, `tui-audit`, and `npm` tests in `.github/workflows/ci.yml`) green on every PR.
+  - Add `CHANGELOG.md` and `CONTRIBUTING.md` ahead of `v1.0.0`.
+  - Tag `v1.0.0` after API freeze (`v0.2.0` already tagged).
+- **Done when:** Public APIs are frozen, `CHANGELOG.md` is ready, alpha notice is removed from `README.md`, and `v1.0.0` is ready to tag.
+
+---
+
+## Phase 4: Public Launch (Distribution, Examples & Marketing)
+
+### 4.1 Release Automation & `npm` Distribution
+- **Scope:**
+  - Add `.github/workflows/release.yml` to run GoReleaser (`.goreleaser.yml`) on `v*` tags and publish platform archives plus `checksums.txt` to GitHub Releases.
+  - Prepare `npm/package.json` for public distribution: remove `"private": true`, align `"version"` with release tags (matching `npm/install.js`), and automate or document `npm publish`.
+  - Update `README.md` installation instructions to use versioned Go tags (`@v1.0.0`) and `npx @riggd/bricks-ds`.
+- **Done when:** Tagging a release automatically publishes verified GoReleaser artifacts, and `npm install` / `npx @riggd/bricks-ds` resolves and verifies the binary cleanly.
+
+### 4.2 Showcase Examples & Visual Demos
+- **Scope:**
+  - Add an embedded Bubble Tea v2 composition example showing a parent `tea.Model` combining `input_select.Model` and `spinner.Model` (per `docs/BUBBLETEA_V2_CONVENTIONS.md`).
+  - Upgrade `cmd/bricks-ds/main.go` into an interactive end-to-end showcase demonstrating `input_select`, `spinner`, and `pkg/output` stream separation (UI on `stderr`, pipeable data on `stdout`).
+  - Refresh `docs/demo.gif` and add visual comparisons for `dark`, `light`, and `NO_COLOR` / `--no-color` modes.
+- **Done when:** All new examples pass `go test -race ./...` and `go run ./.agent/skills/tui-audit/scripts` with zero violations, and updated demos are committed.
+
+### 4.3 Marketing & Documentation Site
+- **Scope:**
+  - Build and deploy a lightweight static landing/docs site (e.g., GitHub Pages with Astro/Starlight or VitePress) showcasing semantic token palettes (`dark`/`light`), recorded component demos, and copy-paste Go snippets—or finalize an expanded `README.md` + `pkg.go.dev` launch page.
+- **Done when:** Public documentation/landing site is live and linked from `README.md` and repository metadata.
