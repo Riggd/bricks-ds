@@ -4,10 +4,33 @@
   "private": true,
   "description": "Bricks-DS TUI Kit",
   "bin": {
-    "bricks-ds": "./bin/bricks-ds"
+    "bricks-ds": "./cli.js"
   },
+  "files": [
+    "cli.js",
+    "install.js"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Riggd/bricks-ds.git"
+  },
+  "homepage": "https://github.com/Riggd/bricks-ds#readme",
+  "bugs": {
+    "url": "https://github.com/Riggd/bricks-ds/issues"
+  },
+  "keywords": [
+    "tui",
+    "cli",
+    "design-system",
+    "terminal",
+    "bricks-ds"
+  ],
   "scripts": {
-    "postinstall": "node install.js"
+    "postinstall": "node install.js",
+    "test": "node --test install.test.js"
   },
   "author": "Antigravity",
   "license": "MIT"
