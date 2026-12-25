@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -26,6 +27,10 @@ func main() {
 	// Run Selector
 	selected, err := sel.Run()
 	if err != nil {
+		if errors.Is(err, input_select.ErrCancelled) {
+			fmt.Fprintln(os.Stderr, "\nCancelled.")
+			os.Exit(130)
+		}
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}

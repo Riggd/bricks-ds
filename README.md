@@ -8,7 +8,7 @@ Bricks-DS is a Design System for Terminal User Interfaces (TUI) written in Go. I
 
 ## Install
 
-Requires Go 1.24 or later.
+Requires Go 1.26 or later.
 
 ```bash
 go get github.com/riggd/bricks-ds@main

@@ -2,13 +2,15 @@ package input_select
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"os"
+	"slices"
+	"strings"
 
-	"github.com/riggd/bricks-ds/internal/ansi"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/riggd/bricks-ds/pkg/tokens"
-
 	"golang.org/x/term"
 )
 
@@ -18,130 +20,243 @@ var (
 	// ErrNotTerminal is returned by Run when input is not an interactive
 	// terminal, for example when stdin is piped.
 	ErrNotTerminal = errors.New("input is not a terminal")
-	// ErrCancelled is returned by Run when the user presses Ctrl+C.
+	// ErrCancelled is returned by Run when the user cancels selection (for example, Ctrl+C or Esc).
 	ErrCancelled = errors.New("cancelled")
 )
 
-// Selector allows users to choose from a list of options
-type Selector struct {
-	theme      tokens.Theme
-	prompt     string
-	options    []string
-	selected   int
-	in         io.Reader
-	out        io.Writer
-	makeRaw    func(fd int) (*term.State, error)
-	restoreRaw func(fd int, state *term.State) error
+// Model is an embeddable Bubble Tea v2 selection model implementing tea.Model.
+type Model struct {
+	theme     tokens.Theme
+	prompt    string
+	options   []string
+	selected  int
+	done      bool
+	cancelled bool
 }
 
-// New creates a new selector component
+// NewModel creates an embeddable Bubble Tea v2 selection model.
+func NewModel(theme tokens.Theme, prompt string, options []string) Model {
+	return Model{
+		theme:   theme,
+		prompt:  prompt,
+		options: slices.Clone(options),
+	}
+}
+
+// Init implements tea.Model.
+func (m Model) Init() tea.Cmd {
+	return nil
+}
+
+// Update implements tea.Model.
+func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.done || m.cancelled {
+		return m, nil
+	}
+
+	switch msg := msg.(type) {
+	case tea.InterruptMsg:
+		m.cancelled = true
+		return m, tea.Quit
+
+	case tea.KeyPressMsg:
+		switch msg.String() {
+		case "ctrl+c", "esc":
+			m.cancelled = true
+			return m, tea.Quit
+		case "enter":
+			if len(m.options) > 0 {
+				m.done = true
+				return m, tea.Quit
+			}
+			return m, nil
+		case "up", "k":
+			if m.selected > 0 {
+				m.selected--
+			}
+			return m, nil
+		case "down", "j":
+			if m.selected < len(m.options)-1 {
+				m.selected++
+			}
+			return m, nil
+		}
+	}
+
+	return m, nil
+}
+
+// View implements tea.Model.
+func (m Model) View() tea.View {
+	if len(m.options) == 0 {
+		if m.prompt == "" {
+			return tea.NewView("")
+		}
+		return tea.NewView(styleFor(m.theme, m.theme.Primary).Render(m.prompt))
+	}
+
+	var b strings.Builder
+	if m.prompt != "" {
+		b.WriteString(styleFor(m.theme, m.theme.Primary).Render(m.prompt))
+		b.WriteByte('\n')
+	}
+
+	for i, opt := range m.options {
+		prefix := "  "
+		color := m.theme.Text
+		if i == m.selected {
+			prefix = "> "
+			color = m.theme.Primary
+		}
+
+		b.WriteString(prefix)
+		b.WriteString(styleFor(m.theme, color).Render(opt))
+
+		if i < len(m.options)-1 {
+			b.WriteString("\n\n")
+		}
+	}
+
+	return tea.NewView(b.String())
+}
+
+// Selected returns the currently selected option, or "" if cancelled or no options exist.
+func (m Model) Selected() string {
+	if m.cancelled || len(m.options) == 0 || m.selected < 0 || m.selected >= len(m.options) {
+		return ""
+	}
+	return m.options[m.selected]
+}
+
+// Index returns the zero-based index of the currently highlighted option.
+func (m Model) Index() int {
+	return m.selected
+}
+
+// Done reports whether the user confirmed a selection with Enter.
+func (m Model) Done() bool {
+	return m.done
+}
+
+// Cancelled reports whether selection was cancelled.
+func (m Model) Cancelled() bool {
+	return m.cancelled
+}
+
+// Prompt returns the selector prompt text.
+func (m Model) Prompt() string {
+	return m.prompt
+}
+
+// Options returns a copy of the selector options.
+func (m Model) Options() []string {
+	return slices.Clone(m.options)
+}
+
+// Selector allows users to choose from a list of options.
+type Selector struct {
+	theme   tokens.Theme
+	prompt  string
+	options []string
+	in      io.Reader
+	out     io.Writer
+	opts    []tea.ProgramOption
+}
+
+// New creates a new standalone selector component writing UI output to os.Stderr.
 func New(theme tokens.Theme, prompt string, options []string) *Selector {
 	return &Selector{
-		theme:      theme,
-		prompt:     prompt,
-		options:    options,
-		in:         os.Stdin,
-		out:        os.Stderr,
-		makeRaw:    term.MakeRaw,
-		restoreRaw: term.Restore,
+		theme:   theme,
+		prompt:  prompt,
+		options: slices.Clone(options),
+		in:      os.Stdin,
+		out:     os.Stderr,
 	}
 }
 
 // Run starts the selector interaction and returns the selected option.
-// It returns ErrNoOptions, ErrNotTerminal or ErrCancelled when no choice can be made.
+// It returns ErrNoOptions, ErrNotTerminal, or ErrCancelled when no choice can be made.
 func (s *Selector) Run() (string, error) {
 	if len(s.options) == 0 {
 		return "", ErrNoOptions
 	}
 
-	// Put terminal in raw mode only if input is a file (TTY)
-	var oldState *term.State
-	var err error
-	var fd int
-
-	// Check if s.in is a file to get FD
 	if f, ok := s.in.(*os.File); ok {
-		fd = int(f.Fd())
-		if !term.IsTerminal(fd) {
+		if !term.IsTerminal(int(f.Fd())) {
 			return "", ErrNotTerminal
 		}
-		oldState, err = s.makeRaw(fd)
-		if err != nil {
-			return "", err
-		}
-		defer s.restoreRaw(fd, oldState)
 	}
 
-	// Hide cursor
-	fmt.Fprint(s.out, ansi.HideCursor)
-	defer fmt.Fprint(s.out, ansi.ShowCursor)
-
-	for {
-		// Move cursor to start of line to be safe
-		fmt.Fprint(s.out, "\r")
-
-		// Print Prompt
-		fmt.Fprintf(s.out, "%s\r\n", s.theme.Colorize(s.prompt, s.theme.Primary))
-		totalLines := 1
-
-		// Print Options
-		for i, opt := range s.options {
-			prefix := "  "
-			color := s.theme.Text
-			if i == s.selected {
-				prefix = "> "
-				color = s.theme.Primary
-			}
-
-			// Clear line before printing
-			fmt.Fprint(s.out, ansi.ClearLine)
-			fmt.Fprintf(s.out, "%s%s\r\n", prefix, s.theme.Colorize(opt, color))
-			totalLines++
-
-			// Add empty line between options, but not after the last one
-			if i < len(s.options)-1 {
-				fmt.Fprint(s.out, ansi.ClearLine+"\r\n") // Clear and newline
-				totalLines++
-			}
-		}
-
-		// Read input
-		b := make([]byte, 3)
-		n, err := s.in.Read(b)
-		if err != nil {
-			return "", err
-		}
-
-		// Handle Input
-		if n > 0 {
-			// Ctrl+C
-			if b[0] == 3 {
-				return "", ErrCancelled
-			}
-
-			// Enter
-			if b[0] == 13 {
-				break
-			}
-
-			// Arrows (Escape sequences)
-			if n == 3 && b[0] == 27 && b[1] == 91 {
-				switch b[2] {
-				case 65: // Up
-					if s.selected > 0 {
-						s.selected--
-					}
-				case 66: // Down
-					if s.selected < len(s.options)-1 {
-						s.selected++
-					}
-				}
-			}
-		}
-
-		// Move cursor back up to redraw
-		fmt.Fprint(s.out, ansi.CursorUp(totalLines))
+	out := s.out
+	if out == nil {
+		out = os.Stderr
 	}
 
-	return s.options[s.selected], nil
+	model := runModel{Model: NewModel(s.theme, s.prompt, s.options)}
+	programOpts := make([]tea.ProgramOption, 0, 3+len(s.opts))
+	programOpts = append(programOpts,
+		tea.WithInput(s.in),
+		tea.WithOutput(out),
+		colorProfileOption(s.theme),
+	)
+	programOpts = append(programOpts, s.opts...)
+
+	p := tea.NewProgram(model, programOpts...)
+	finalModel, err := p.Run()
+	if errors.Is(err, tea.ErrInterrupted) {
+		return "", ErrCancelled
+	}
+	if err != nil {
+		return "", err
+	}
+
+	if rm, ok := finalModel.(runModel); ok {
+		if rm.Cancelled() || !rm.Done() {
+			return "", ErrCancelled
+		}
+		return rm.Selected(), nil
+	}
+
+	return "", nil
+}
+
+// runModel wraps Model for standalone Selector.Run execution so the final
+// cursor rests on the line immediately below the last rendered option rather
+// than on the last option's line (where Bubble Tea's close-time EraseScreenBelow
+// would otherwise clear the last option).
+type runModel struct {
+	Model
+}
+
+func (r runModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	updated, cmd := r.Model.Update(msg)
+	r.Model = updated.(Model)
+	return r, cmd
+}
+
+func (r runModel) View() tea.View {
+	v := r.Model.View()
+	if v.Content != "" && !strings.HasSuffix(v.Content, "\n") {
+		v.Content += "\n"
+	}
+	return v
+}
+
+func styleFor(theme tokens.Theme, hexColor string) lipgloss.Style {
+	s := lipgloss.NewStyle()
+	if theme.IsColor && hexColor != "" {
+		s = s.Foreground(lipgloss.Color(hexColor))
+	}
+	return s
+}
+
+func colorProfileOption(theme tokens.Theme) tea.ProgramOption {
+	if !theme.IsColor {
+		return tea.WithColorProfile(colorprofile.ASCII)
+	}
+	if os.Getenv("NO_COLOR") != "" {
+		// Explicit --no-color=false override while NO_COLOR is set in env.
+		return tea.WithColorProfile(colorprofile.TrueColor)
+	}
+	return func(*tea.Program) {}
 }
