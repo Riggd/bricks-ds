@@ -21,12 +21,13 @@ go run ./.agent/skills/tui-audit/scripts
 ## Phase 1: v0.1 Stabilization & In-Flight Work
 
 ### 1.1 Land Adaptive Dark/Light Mode Auto-Detection
-- **Status:** In Progress — [PR #3](https://github.com/Riggd/bricks-ds/pull/3) (`feat/adaptive-mode-cli`)
+- **Status:** Done — [PR #3](https://github.com/Riggd/bricks-ds/pull/3) (`feat/adaptive-mode-cli`) merged into `main`.
 - **Scope:**
   - Review and merge PR #3 (`COLORFGBG` detection in `pkg/tokens/detect.go`, `--mode` flag in `cmd/bricks-ds`, unit tests, `README.md` updates, and Visual Verification rule in `.agent/rules/tui-standards.md`).
 - **Done when:** PR #3 is merged into `main` and `go test -race ./...` passes on `main`.
 
 ### 1.2 Resolve Pre-Existing `tui-audit` Warning
+- **Status:** Done — updated `pkg/components/input_select/examples/main.go` to write UI confirmation output to `os.Stderr`.
 - **Scope:**
   - Fix the pre-existing `tui-audit` warning in `pkg/components/input_select/examples/main.go`.
 - **Done when:** `go run ./.agent/skills/tui-audit/scripts` reports `0` critical violations and `0` warnings across the repo.
