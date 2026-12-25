@@ -2,6 +2,18 @@
 
 Bricks-DS is a Design System for Terminal User Interfaces (TUI) written in Go. It provides a standardized set of reusable components and a token-based theming system to build consistent and beautiful CLI applications.
 
+![Selecting an option, then a spinner](docs/demo.gif)
+
+> **Status: alpha.** The API will change before 1.0. Version 0.2 moves the components onto [Bubble Tea v2](https://github.com/charmbracelet/bubbletea).
+
+## Install
+
+Requires Go 1.24 or later.
+
+```bash
+go get github.com/riggd/bricks-ds@main
+```
+
 ## Architecture
 
 The project is structured into three main packages:
@@ -16,10 +28,10 @@ The project is structured into three main packages:
 The token system ensures visual consistency across the application.
 *   **Themes**: Supports both colored and monochrome themes.
 *   **Colors**: Defines semantic colors like `Primary`, `Secondary`, `Text`, `Success`, and `Error`.
-*   **Dynamic Loading**: The `Load(noColor bool)` function automatically loads the appropriate theme based on user preference.
+*   **Dynamic Loading**: The `Load(noColor bool)` function automatically loads the monochrome theme when `noColor` is true or the [`NO_COLOR`](https://no-color.org) environment variable is set.
 
 ### 2. UI Components (`pkg/components`)
-*   **Input Select** (`input_select`): An interactive list allowing users to select an option using keyboard navigation.
+*   **Input Select** (`input_select`): An interactive list allowing users to select an option using keyboard navigation. `Run` returns `ErrNoOptions`, `ErrNotTerminal` (for example, piped stdin) or `ErrCancelled` (Ctrl+C) when no choice is made.
 *   **Spinner**: A visual indicator for long-running processes. It supports multiple animations (dots, line, pulse, etc.) and is thread-safe.
 
 ### 3. Output Manager (`pkg/output`)
@@ -37,6 +49,7 @@ go run ./cmd/bricks-ds
 
 # Run in monochrome mode
 go run ./cmd/bricks-ds --no-color
+NO_COLOR=1 go run ./cmd/bricks-ds
 ```
 
 ## Example Usage
@@ -46,9 +59,9 @@ package main
 
 import (
     "fmt"
-    "bricks-ds/pkg/output"
-    "bricks-ds/pkg/tokens"
-    "bricks-ds/pkg/components/input_select"
+    "github.com/riggd/bricks-ds/pkg/output"
+    "github.com/riggd/bricks-ds/pkg/tokens"
+    "github.com/riggd/bricks-ds/pkg/components/input_select"
 )
 
 func main() {
@@ -69,3 +82,14 @@ func main() {
     mgr.PrintUI(fmt.Sprintf("You chose: %s", choice))
 }
 ```
+
+## Development
+
+```bash
+go test -race ./...
+go run ./.agent/skills/tui-audit/scripts   # check TUI standards
+```
+
+## License
+
+[MIT](LICENSE)

@@ -32,4 +32,4 @@ Example:
    - `export_test.go`: Export file for white-box testing.
    - `examples/main.go`: Example usage of the component.
 
-3. The generated code uses the `bricks-ds/pkg/tokens` package for theming.
+3. The generated code uses the `github.com/riggd/bricks-ds/pkg/tokens` package for theming.

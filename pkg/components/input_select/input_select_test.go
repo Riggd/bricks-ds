@@ -1,12 +1,15 @@
 package input_select_test
 
 import (
+	"errors"
 	"fmt"
+	"os"
+	"strings"
 	"testing"
 
-	"bricks-ds/pkg/components/input_select"
-	"bricks-ds/pkg/testutil"
-	"bricks-ds/pkg/tokens"
+	"github.com/riggd/bricks-ds/pkg/components/input_select"
+	"github.com/riggd/bricks-ds/pkg/testutil"
+	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 
 func TestNew(t *testing.T) {
@@ -103,11 +106,8 @@ func TestRun_Cancellation(t *testing.T) {
 	s.SetTermStateFuncs(testutil.MockMakeRaw, testutil.MockRestoreRaw)
 
 	_, err := s.Run()
-	if err == nil {
-		t.Fatal("Expected error on cancellation, got nil")
-	}
-	if err.Error() != "cancelled" {
-		t.Errorf("Expected 'cancelled' error, got '%v'", err)
+	if !errors.Is(err, input_select.ErrCancelled) {
+		t.Errorf("Expected ErrCancelled, got '%v'", err)
 	}
 }
 
@@ -125,6 +125,51 @@ func TestRun_ReadError(t *testing.T) {
 	_, err := s.Run()
 	if err == nil {
 		t.Fatal("Expected error, got nil")
+	}
+}
+
+func TestRun_NoOptions(t *testing.T) {
+	s := input_select.New(tokens.MonochromeTheme(), "Prompt", nil)
+	if _, err := s.Run(); !errors.Is(err, input_select.ErrNoOptions) {
+		t.Errorf("Expected ErrNoOptions, got '%v'", err)
+	}
+}
+
+func TestRun_PipedInput(t *testing.T) {
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+
+	harness := testutil.NewTUIHarness()
+	s := input_select.New(tokens.MonochromeTheme(), "Prompt", []string{"A"})
+	s.SetInput(r)
+	s.SetOutput(harness.Out)
+
+	if _, err := s.Run(); !errors.Is(err, input_select.ErrNotTerminal) {
+		t.Errorf("Expected ErrNotTerminal, got '%v'", err)
+	}
+	if harness.Output() != "" {
+		t.Errorf("Expected no output, got %q", harness.Output())
+	}
+}
+
+func TestRun_NoGapAfterSelection(t *testing.T) {
+	harness := testutil.NewTUIHarness()
+	harness.WriteInput([]byte{13})
+
+	s := input_select.New(tokens.MonochromeTheme(), "Prompt", []string{"A", "B"})
+	s.SetInput(harness.In)
+	s.SetOutput(harness.Out)
+
+	if _, err := s.Run(); err != nil {
+		t.Fatal(err)
+	}
+	// The cursor must rest on the line right below the last option.
+	if want := "  B\r\n\x1b[?25h"; !strings.HasSuffix(harness.Output(), want) {
+		t.Errorf("Output ends with %q, want suffix %q", harness.Output(), want)
 	}
 }
 

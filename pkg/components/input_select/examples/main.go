@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	"bricks-ds/pkg/components/input_select"
-	"bricks-ds/pkg/tokens"
+	"github.com/riggd/bricks-ds/pkg/components/input_select"
+	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 
 func main() {

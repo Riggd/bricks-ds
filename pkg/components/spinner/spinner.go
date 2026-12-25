@@ -3,9 +3,11 @@ package spinner
 import (
 	"fmt"
 	"os"
+	"sync"
 	"time"
 
-	"bricks-ds/pkg/tokens"
+	"github.com/riggd/bricks-ds/internal/ansi"
+	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 
 // SpinnerVariant defines the visual style of the spinner
@@ -18,8 +20,10 @@ const (
 	VariantPulse    SpinnerVariant = "pulse"
 )
 
-// Spinner represents a simple terminal spinner
+// Spinner represents a simple terminal spinner. Start and Stop are safe for
+// concurrent use.
 type Spinner struct {
+	mu      sync.Mutex // guards active, message, stop and done
 	frames  []string
 	colors  []string
 	delay   time.Duration
@@ -33,7 +37,7 @@ type Spinner struct {
 // New creates a new spinner component
 func New(theme tokens.Theme, variant SpinnerVariant) *Spinner {
 	var frames []string
-	
+
 	switch variant {
 	case VariantLine:
 		frames = []string{"-", "\\", "|", "/"}
@@ -62,21 +66,25 @@ func New(theme tokens.Theme, variant SpinnerVariant) *Spinner {
 
 // Start displays the spinner with the given message
 func (s *Spinner) Start(msg string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.active {
 		return
 	}
 	s.message = msg
 	s.active = true
-	
+
 	// Re-initialize channels to allow restarting
 	s.stop = make(chan struct{})
 	s.done = make(chan struct{})
 
-	go s.run()
+	go s.run(s.message, s.stop, s.done)
 }
 
 // Stop stops the spinner and clears the line
 func (s *Spinner) Stop() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if !s.active {
 		return
 	}
@@ -84,17 +92,17 @@ func (s *Spinner) Stop() {
 	<-s.done
 	s.active = false
 	// Clear the line
-	fmt.Fprint(os.Stderr, "\r\033[K")
+	fmt.Fprint(os.Stderr, "\r"+ansi.ClearLine)
 }
 
-func (s *Spinner) run() {
+func (s *Spinner) run(message string, stop <-chan struct{}, done chan<- struct{}) {
 	i := 0
 	c := 0
 
 	for {
 		select {
-		case <-s.stop:
-			close(s.done)
+		case <-stop:
+			close(done)
 			return
 		default:
 			// Cycle colors every full rotation of the spinner (10 frames)
@@ -108,7 +116,7 @@ func (s *Spinner) run() {
 			coloredFrame := s.theme.Colorize(frame, color)
 
 			// Print to stderr to prevent interfering with stdout piping
-			fmt.Fprintf(os.Stderr, "\r%s %s", coloredFrame, s.message)
+			fmt.Fprintf(os.Stderr, "\r%s %s", coloredFrame, message)
 
 			i++
 			time.Sleep(s.delay)

@@ -30,7 +30,7 @@ cat > "${BASE_DIR}/${NAME_LOWER}.go" <<EOF
 package ${NAME_LOWER}
 
 import (
-	"bricks-ds/pkg/tokens"
+	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 
 // ${NAME_CAP}Variant defines the visual style of the ${NAME_LOWER}
@@ -68,8 +68,8 @@ package ${NAME_LOWER}_test
 import (
 	"testing"
 
-	"bricks-ds/pkg/components/${NAME_LOWER}"
-	"bricks-ds/pkg/tokens"
+	"github.com/riggd/bricks-ds/pkg/components/${NAME_LOWER}"
+	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 
 func TestNew(t *testing.T) {
@@ -97,8 +97,8 @@ package main
 import (
 	"fmt"
 
-	"bricks-ds/pkg/components/${NAME_LOWER}"
-	"bricks-ds/pkg/tokens"
+	"github.com/riggd/bricks-ds/pkg/components/${NAME_LOWER}"
+	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 
 func main() {
