@@ -26,9 +26,9 @@ The project is structured into three main packages:
 
 ### 1. Token System (`pkg/tokens`)
 The token system ensures visual consistency across the application.
-*   **Themes**: Supports both colored and monochrome themes.
-*   **Colors**: Defines semantic colors like `Primary`, `Secondary`, `Text`, `Success`, and `Error`.
-*   **Dynamic Loading**: The `Load(noColor bool)` function automatically loads the monochrome theme when `noColor` is true or the [`NO_COLOR`](https://no-color.org) environment variable is set.
+*   **Themes**: Supports adaptive `dark` and `light` color themes as well as a monochrome theme.
+*   **Colors**: Defines semantic colors like `Primary`, `Secondary`, `Accent`, `Text`, `Success`, `Warning`, and `Error`.
+*   **Dynamic Loading**: The `Load(noColor bool)` function automatically loads the monochrome theme when `noColor` is true or the [`NO_COLOR`](https://no-color.org) environment variable is set, and otherwise auto-detects `dark`/`light` mode from `COLORFGBG` (defaulting to `dark`).
 
 ### 2. UI Components (`pkg/components`)
 *   **Input Select** (`input_select`): An interactive list allowing users to select an option using keyboard navigation. `Run` returns `ErrNoOptions`, `ErrNotTerminal` (for example, piped stdin) or `ErrCancelled` (Ctrl+C) when no choice is made.
@@ -44,8 +44,12 @@ The `Manager` handles printing to the terminal.
 The project includes a CLI tool that demonstrates the design system.
 
 ```bash
-# Run the CLI
+# Run the CLI (auto-detects dark/light mode)
 go run ./cmd/bricks-ds
+
+# Explicitly choose dark or light mode
+go run ./cmd/bricks-ds --mode light
+go run ./cmd/bricks-ds --mode dark
 
 # Run in monochrome mode
 go run ./cmd/bricks-ds --no-color

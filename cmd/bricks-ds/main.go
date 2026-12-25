@@ -12,9 +12,53 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var (
-	noColor bool
-)
+func resolveTheme(noColor bool, noColorChanged bool, modeFlag string) (tokens.Theme, error) {
+	mode, err := tokens.ParseMode(modeFlag)
+	if err != nil {
+		return tokens.Theme{}, err
+	}
+	resolved := tokens.ResolveMode(mode)
+	if noColorChanged && !noColor {
+		// An explicit --no-color=false overrides NO_COLOR.
+		return tokens.ThemeForMode(resolved), nil
+	}
+	return tokens.LoadForMode(noColor, resolved), nil
+}
+
+func newRootCmd() *cobra.Command {
+	var (
+		noColor  bool
+		modeFlag string
+	)
+
+	cmd := &cobra.Command{
+		Use:   "bricks-ds",
+		Short: "Bricks-DS TUI Kit",
+		Long:  `A Design System for Terminal User Interfaces.`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			theme, err := resolveTheme(noColor, cmd.Flags().Changed("no-color"), modeFlag)
+			if err != nil {
+				return err
+			}
+			mgr := output.NewManager()
+
+			if theme.IsColor {
+				mgr.PrintUI(fmt.Sprintf("Starting TUI Kit (Color: %v, Mode: %s)", theme.IsColor, theme.Mode))
+				paintedPrimary := theme.Colorize(theme.Primary, theme.Primary)
+				paintedAccent := theme.Colorize(theme.Accent, theme.Accent)
+				mgr.PrintUI(fmt.Sprintf("Primary Color: %s", paintedPrimary))
+				mgr.PrintUI(fmt.Sprintf("Accent Color: %s", paintedAccent))
+			} else {
+				mgr.PrintUI(fmt.Sprintf("Starting TUI Kit (Color: %v)", theme.IsColor))
+			}
+			return nil
+		},
+	}
+
+	cmd.PersistentFlags().BoolVar(&noColor, "no-color", false, "Disable color output")
+	cmd.PersistentFlags().StringVar(&modeFlag, "mode", string(tokens.ModeAuto), "Color mode: auto, dark, or light")
+	return cmd
+}
 
 func main() {
 	// SIGINT Trap
@@ -28,31 +72,7 @@ func main() {
 		os.Exit(130)
 	}()
 
-	rootCmd := &cobra.Command{
-		Use:   "bricks-ds",
-		Short: "Bricks-DS TUI Kit",
-		Long:  `A Design System for Terminal User Interfaces.`,
-		Run: func(cmd *cobra.Command, args []string) {
-			// Example usage
-			theme := tokens.Load(noColor)
-			if cmd.Flags().Changed("no-color") && !noColor {
-				// An explicit --no-color=false overrides NO_COLOR.
-				theme = tokens.DefaultTheme()
-			}
-			mgr := output.NewManager()
-
-			mgr.PrintUI(fmt.Sprintf("Starting TUI Kit (Color: %v)", theme.IsColor))
-			if theme.IsColor {
-				// We paint the actual hex code string with its own color
-				painted := theme.Colorize(theme.Primary, theme.Primary)
-				mgr.PrintUI(fmt.Sprintf("Primary Color: %s", painted))
-			}
-		},
-	}
-
-	rootCmd.PersistentFlags().BoolVar(&noColor, "no-color", false, "Disable color output")
-
-	if err := rootCmd.Execute(); err != nil {
+	if err := newRootCmd().Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
