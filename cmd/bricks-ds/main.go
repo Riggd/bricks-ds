@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/signal"
@@ -8,10 +9,12 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/riggd/bricks-ds/pkg/components"
 	"github.com/riggd/bricks-ds/pkg/output"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 )
 
 // version is set by GoReleaser.
@@ -56,8 +59,11 @@ func newRootCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "bricks-ds",
 		Short: "Bricks-DS TUI Kit",
-		Long:  `A Design System for Terminal User Interfaces.`,
-		Args:  cobra.NoArgs,
+		Long: `A Design System for Terminal User Interfaces.
+
+On a terminal, bricks-ds runs an interactive demo of every component and writes
+the answers to stdout as JSON. Nothing is really deployed.`,
+		Args: cobra.NoArgs,
 		// main prints errors.
 		SilenceErrors: true,
 		SilenceUsage:  true,
@@ -68,6 +74,9 @@ func newRootCmd() *cobra.Command {
 				return err
 			}
 			mgr := output.NewManager()
+			if term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stderr.Fd())) {
+				return runDemo(theme, mgr)
+			}
 
 			if theme.IsColor {
 				mgr.PrintUI(fmt.Sprintf("Starting TUI Kit (Color: %v, Mode: %s)", theme.IsColor, theme.Mode))
@@ -106,6 +115,10 @@ func main() {
 	}()
 
 	if err := newRootCmd().Execute(); err != nil {
+		if errors.Is(err, components.ErrCancelled) {
+			fmt.Fprintln(os.Stderr, "Cancelled.")
+			os.Exit(130)
+		}
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}

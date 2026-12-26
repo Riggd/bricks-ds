@@ -2,7 +2,7 @@
 
 Bricks-DS is a Design System for Terminal User Interfaces (TUI) written in Go. It provides a standardized set of reusable components and a token-based theming system to build consistent and beautiful CLI applications.
 
-![Selecting an option, then a spinner](docs/demo.gif)
+![The bricks-ds demo: a pretend deployment using all seven components](docs/demo.gif)
 
 Built on [Bubble Tea v2](https://github.com/charmbracelet/bubbletea) and [Lip Gloss v2](https://github.com/charmbracelet/lipgloss), each interactive or animated component provides both an embeddable `tea.Model` (`NewModel`) and a standalone wrapper (`New`).
 
@@ -62,7 +62,11 @@ The `Manager` handles printing to the terminal.
 
 ## CLI Usage
 
-The project includes a CLI tool that demonstrates the design system.
+The project includes a CLI tool that demonstrates the design system. On a terminal it walks through a pretend deployment that uses all seven components, then writes your answers to stdout as JSON. When stdin or stderr is redirected, it prints the theme colors and exits.
+
+```bash
+npx @riggd/bricks-ds > answers.json
+```
 
 ```bash
 # Run the CLI (auto-detects dark/light mode)
@@ -109,6 +113,12 @@ func main() {
 ```
 
 ## Embedding in a Bubble Tea App
+
+[`examples/compose`](examples/compose/main.go) is a runnable program that embeds a selector and a spinner in one parent model:
+
+```bash
+go run ./examples/compose
+```
 
 Each `NewModel` returns a `tea.Model`. Forward messages to it and handle the `DoneMsg` or `CancelledMsg` it sends when the user finishes. Components never quit your program themselves.
 
