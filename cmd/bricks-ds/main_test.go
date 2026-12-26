@@ -1,6 +1,10 @@
 package main
 
 import (
+	"bytes"
+	"os"
+	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/riggd/bricks-ds/pkg/tokens"
@@ -92,5 +96,67 @@ func TestResolveTheme(t *testing.T) {
 				t.Errorf("Mode = %q, want %q", got.Mode, tt.wantMode)
 			}
 		})
+	}
+}
+
+func TestRootCmd_Errors(t *testing.T) {
+	tests := []struct {
+		name, want string
+		args       []string
+	}{
+		{"unknown argument", `unknown command "foo"`, []string{"foo"}},
+		{"unknown flag", "unknown flag: --nope", []string{"--nope"}},
+		{"invalid mode", "neon", []string{"--mode", "neon"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var out bytes.Buffer
+			cmd := newRootCmd()
+			cmd.SetArgs(tt.args)
+			cmd.SetOut(&out)
+			cmd.SetErr(&out)
+
+			err := cmd.Execute()
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Errorf("Execute() error = %v, want it to contain %q", err, tt.want)
+			}
+			// main prints the error, so the command must not.
+			if out.Len() != 0 {
+				t.Errorf("Execute() printed %q, want nothing", out.String())
+			}
+		})
+	}
+}
+
+func TestRootCmd_Version(t *testing.T) {
+	old := version
+	version = "1.2.3"
+	t.Cleanup(func() { version = old })
+
+	var out bytes.Buffer
+	cmd := newRootCmd()
+	cmd.SetArgs([]string{"--version"})
+	cmd.SetOut(&out)
+	if err := cmd.Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if want := "bricks-ds version 1.2.3\n"; out.String() != want {
+		t.Errorf("--version printed %q, want %q", out.String(), want)
+	}
+}
+
+func TestDescribeSignal(t *testing.T) {
+	tests := []struct {
+		sig  os.Signal
+		name string
+		code int
+	}{
+		{os.Interrupt, "SIGINT", 130},
+		{syscall.SIGTERM, "SIGTERM", 143},
+	}
+	for _, tt := range tests {
+		if name, code := describeSignal(tt.sig); name != tt.name || code != tt.code {
+			t.Errorf("describeSignal(%v) = %q, %d, want %q, %d", tt.sig, name, code, tt.name, tt.code)
+		}
 	}
 }
