@@ -25,7 +25,8 @@ var ErrUnavailable = errors.New("terminal background color is not available")
 // in the meantime. It is not supported on Windows.
 func Query(in, out *os.File, timeout time.Duration) (color.Color, error) {
 	if runtime.GOOS == "windows" || os.Getenv("TERM") == "dumb" ||
-		!term.IsTerminal(int(in.Fd())) || !term.IsTerminal(int(out.Fd())) {
+		!term.IsTerminal(int(in.Fd())) || !term.IsTerminal(int(out.Fd())) ||
+		!inForeground(in) {
 		return nil, ErrUnavailable
 	}
 

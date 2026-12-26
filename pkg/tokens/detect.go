@@ -69,8 +69,8 @@ func DetectMode() Mode {
 
 // QueryMode returns the terminal mode from COLORFGBG or, if that is not set, by
 // asking the terminal for its background color. It returns ModeDark if stdin or
-// stderr is not a terminal, or the terminal does not answer. Windows terminals
-// are not asked.
+// stderr is not a terminal, the process runs in the background, or the terminal
+// does not answer. Windows terminals are not asked.
 //
 // Call it once at startup, before starting a Bubble Tea program or reading from
 // stdin: it reads the answer from stdin and discards anything typed meanwhile.
