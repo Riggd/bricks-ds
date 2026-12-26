@@ -50,7 +50,8 @@ if errors.Is(err, components.ErrCancelled) {
 ### 3. Output Manager (`pkg/output`)
 The `Manager` handles printing to the terminal.
 *   `PrintUI(msg string)`: Prints formatted UI messages to `stderr`. Colors are reduced to what the terminal supports and removed when `stderr` is piped (set `CLICOLOR_FORCE=1` to keep them). Use it to print `Render()` and `Colorize()` results.
-*   `PrintData(data []byte)`: Prints raw data to `stdout`, making it easy to pipe output to other tools.
+*   `PrintData(data []byte) error`: Prints raw data to `stdout`, making it easy to pipe output to other tools. Returns an error if the write fails.
+*   `NewManager` accepts `WithStdout` and `WithStderr` to write elsewhere, for example in tests.
 
 ## CLI Usage
 

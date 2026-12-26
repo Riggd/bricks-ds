@@ -1,6 +1,8 @@
 package output_test
 
 import (
+	"bytes"
+	"errors"
 	"io"
 	"os"
 	"testing"
@@ -61,11 +63,52 @@ func TestPrintUI(t *testing.T) {
 func TestPrintData(t *testing.T) {
 	data := "raw \x1b[31mdata\x00\xff"
 	stderr := capture(t, &os.Stderr, func() {
-		if got := capture(t, &os.Stdout, func() { output.NewManager().PrintData([]byte(data)) }); got != data {
+		if got := capture(t, &os.Stdout, func() {
+			if err := output.NewManager().PrintData([]byte(data)); err != nil {
+				t.Errorf("PrintData() error = %v", err)
+			}
+		}); got != data {
 			t.Errorf("stdout = %q, want %q", got, data)
 		}
 	})
 	if stderr != "" {
 		t.Errorf("PrintData wrote to stderr: %q", stderr)
 	}
+}
+
+func TestCustomWriters(t *testing.T) {
+	t.Setenv("TTY_FORCE", "")
+	t.Setenv("CLICOLOR_FORCE", "")
+	var stdout, stderr bytes.Buffer
+	mgr := output.NewManager(output.WithStdout(&stdout), output.WithStderr(&stderr), nil)
+
+	leaked := capture(t, &os.Stdout, func() {
+		mgr.PrintUI(tokens.DefaultTheme().Colorize("one", "#A166FF"))
+		mgr.PrintUI("two")
+		if err := mgr.PrintData([]byte("data")); err != nil {
+			t.Errorf("PrintData() error = %v", err)
+		}
+	})
+	if got, want := stderr.String(), "one\ntwo\n"; got != want {
+		t.Errorf("stderr = %q, want %q", got, want)
+	}
+	if got, want := stdout.String(), "data"; got != want {
+		t.Errorf("stdout = %q, want %q", got, want)
+	}
+	if leaked != "" {
+		t.Errorf("unexpected output on os.Stdout: %q", leaked)
+	}
+}
+
+type failingWriter struct{ err error }
+
+func (w failingWriter) Write([]byte) (int, error) { return 0, w.err }
+
+func TestWriteErrors(t *testing.T) {
+	w := failingWriter{errors.New("disk full")}
+	mgr := output.NewManager(output.WithStdout(w), output.WithStderr(w))
+	if err := mgr.PrintData([]byte("data")); !errors.Is(err, w.err) {
+		t.Errorf("PrintData() error = %v, want %v", err, w.err)
+	}
+	mgr.PrintUI("must not panic")
 }
