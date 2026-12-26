@@ -19,4 +19,4 @@ The hero art is text drawn by `hero.js`. It holds still for visitors who prefer 
 
 ## Deploying
 
-`.github/workflows/pages.yml` publishes this folder to GitHub Pages when a change to it reaches `main`. In the repository settings, set Pages to use GitHub Actions as its source.
+The portfolio site's Netlify build (`Riggd/portfolio`) copies this folder from `main` to `/bricks-ds/`. Keep every link to a local file relative, so the page works under that path.
