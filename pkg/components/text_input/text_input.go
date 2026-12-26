@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 	"golang.org/x/term"
 )
@@ -85,7 +86,8 @@ func WithEchoCharacter(r rune) Option {
 	}
 }
 
-// WithWidth sets the display width of the text input field.
+// WithWidth sets the display width of the text input field. The field is
+// narrowed if it does not fit the terminal. By default it fills the terminal.
 func WithWidth(width int) Option {
 	return func(o *options) {
 		o.width = width
@@ -100,10 +102,16 @@ func WithValidate(fn func(string) error) Option {
 }
 
 // Model is an embeddable Bubble Tea v2 text input model implementing tea.Model.
+//
+// Long values scroll, and the prompt and errors wrap, to fit the width of the
+// last tea.WindowSizeMsg passed to Update. A parent that gives the input only
+// part of the screen should forward a message with that part's width.
 type Model struct {
 	theme     tokens.Theme
 	prompt    string
 	input     textinput.Model
+	width     int // width set by WithWidth, or 0 to fill the available columns
+	maxWidth  int // available columns, or 0 if unknown
 	validate  func(string) error
 	err       error
 	done      bool
@@ -140,6 +148,7 @@ func NewModel(theme tokens.Theme, prompt string, opts ...Option) Model {
 		theme:    theme,
 		prompt:   prompt,
 		input:    ti,
+		width:    max(0, cfg.width),
 		validate: cfg.validate,
 	}
 }
@@ -156,6 +165,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.maxWidth = msg.Width
+		m.updateWidth()
+		return m, nil
+
 	case tea.InterruptMsg:
 		m.cancelled = true
 		m.input.Blur()
@@ -196,16 +210,17 @@ func (m Model) View() tea.View {
 	var b strings.Builder
 	cursorYOffset := 0
 	if m.prompt != "" {
-		b.WriteString(styleFor(m.theme, m.theme.Primary).Render(m.prompt))
+		prompt := m.wrap(m.prompt)
+		b.WriteString(styleFor(m.theme, m.theme.Primary).Render(prompt))
 		b.WriteByte('\n')
-		cursorYOffset = strings.Count(m.prompt, "\n") + 1
+		cursorYOffset = lipgloss.Height(prompt)
 	}
 
 	b.WriteString(m.input.View())
 
 	if err := m.Err(); err != nil {
 		b.WriteByte('\n')
-		b.WriteString(styleFor(m.theme, m.theme.Error).Render(err.Error()))
+		b.WriteString(styleFor(m.theme, m.theme.Error).Render(m.wrap(err.Error())))
 	}
 
 	v := tea.NewView(b.String())
@@ -219,6 +234,34 @@ func (m Model) View() tea.View {
 		}
 	}
 	return v
+}
+
+// updateWidth fits the input field to the configured width and to the available
+// columns, keeping the cursor visible.
+func (m *Model) updateWidth() {
+	width := m.width
+	if m.maxWidth > 0 {
+		// The field is preceded by its prompt and followed by a cell for the cursor.
+		available := max(1, m.maxWidth-lipgloss.Width(m.input.Prompt)-1)
+		if width == 0 || width > available {
+			width = available
+		}
+	}
+	m.input.SetWidth(width)
+
+	// SetWidth keeps the previously visible range, which is only recalculated
+	// when the cursor leaves it.
+	pos := m.input.Position()
+	m.input.CursorEnd()
+	m.input.SetCursor(pos)
+}
+
+// wrap breaks s into lines that fit the available columns.
+func (m Model) wrap(s string) string {
+	if m.maxWidth <= 0 {
+		return s
+	}
+	return ansi.Wrap(s, m.maxWidth, "")
 }
 
 // Value returns the current text in the input field.

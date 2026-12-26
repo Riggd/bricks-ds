@@ -12,6 +12,7 @@ import (
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/riggd/bricks-ds/pkg/components/text_input"
 	"github.com/riggd/bricks-ds/pkg/testutil"
 	"github.com/riggd/bricks-ds/pkg/tokens"
@@ -367,6 +368,114 @@ func TestModel_ViewMonochromeAndColor(t *testing.T) {
 	noPrompt := text_input.NewModel(tokens.MonochromeTheme(), "")
 	if npv := noPrompt.View(); npv.Cursor == nil || npv.Cursor.Position.Y != 0 {
 		t.Fatalf("expected Cursor.Position.Y == 0 with empty prompt, got %+v", npv.Cursor)
+	}
+}
+
+// assertFits checks that every line of the view and its cursor fit within width.
+func assertFits(t *testing.T, m text_input.Model, width int) {
+	t.Helper()
+	v := m.View()
+	lines := strings.Split(v.Content, "\n")
+	for _, line := range lines {
+		if got := ansi.StringWidth(line); got > width {
+			t.Fatalf("line is %d columns wide, want at most %d: %q", got, width, line)
+		}
+	}
+	if v.Cursor == nil {
+		t.Fatal("expected a cursor")
+	}
+	if v.Cursor.X >= width {
+		t.Fatalf("cursor column = %d, want less than %d", v.Cursor.X, width)
+	}
+	if line := ansi.Strip(lines[v.Cursor.Y]); !strings.HasPrefix(line, "> ") {
+		t.Fatalf("cursor is on line %q, want the input line", line)
+	}
+}
+
+func resize(m text_input.Model, width int) text_input.Model {
+	updated, _ := m.Update(tea.WindowSizeMsg{Width: width, Height: 24})
+	return updated.(text_input.Model)
+}
+
+func TestModel_LongValueScrolls(t *testing.T) {
+	for name, char := range map[string]string{"narrow": "a", "wide": "界"} {
+		t.Run(name, func(t *testing.T) {
+			m := resize(text_input.NewModel(tokens.MonochromeTheme(), "Name"), 20)
+			for range 50 {
+				m = typeString(m, char)
+				assertFits(t, m, 20)
+			}
+			m = typeString(m, "END")
+			for _, width := range []int{20, 10, 30, 12} {
+				m = resize(m, width)
+				assertFits(t, m, width)
+				if content := m.View().Content; !strings.Contains(content, "END") {
+					t.Fatalf("end of value is not visible at width %d: %q", width, content)
+				}
+			}
+
+			// Moving back to the start scrolls the other way.
+			for range 53 {
+				updated, _ := m.Update(testutil.KeyPress(tea.KeyLeft))
+				m = updated.(text_input.Model)
+				assertFits(t, m, 12)
+			}
+			if x := m.View().Cursor.X; x != 2 {
+				t.Fatalf("cursor column at start = %d, want 2", x)
+			}
+			m = resize(m, 200)
+			assertFits(t, m, 200)
+			if content := m.View().Content; !strings.Contains(content, m.Value()) {
+				t.Fatalf("whole value is not visible after growing: %q", content)
+			}
+		})
+	}
+}
+
+func TestModel_DefaultValueAndPlaceholderFit(t *testing.T) {
+	long := strings.Repeat("x", 50)
+	for name, opt := range map[string]text_input.Option{
+		"default value": text_input.WithDefaultValue(long),
+		"placeholder":   text_input.WithPlaceholder(long),
+	} {
+		t.Run(name, func(t *testing.T) {
+			assertFits(t, resize(text_input.NewModel(tokens.MonochromeTheme(), "", opt), 20), 20)
+		})
+	}
+}
+
+func TestModel_WidthIsCappedToTerminal(t *testing.T) {
+	m := text_input.NewModel(tokens.MonochromeTheme(), "", text_input.WithWidth(30))
+	inputWidth := func() int { return ansi.StringWidth(m.View().Content) }
+
+	want := inputWidth()
+	m = resize(m, 20)
+	assertFits(t, m, 20)
+	m = resize(m, 80)
+	if got := inputWidth(); got != want {
+		t.Fatalf("input width after growing = %d, want %d", got, want)
+	}
+}
+
+func TestModel_PromptAndErrorWrap(t *testing.T) {
+	m := text_input.NewModel(
+		tokens.DefaultTheme(),
+		"What should we call the new project?",
+		text_input.WithValidate(func(string) error {
+			return errors.New("a project with that name already exists")
+		}),
+	)
+	m = resize(m, 16)
+	assertFits(t, m, 16)
+	updated, _ := m.Update(testutil.KeyPress(tea.KeyEnter))
+	m = updated.(text_input.Model)
+	assertFits(t, m, 16)
+
+	words := strings.Join(strings.Fields(ansi.Strip(m.View().Content)), " ")
+	for _, want := range []string{m.Prompt(), m.Err().Error()} {
+		if !strings.Contains(words, want) {
+			t.Errorf("view is missing %q:\n%s", want, m.View().Content)
+		}
 	}
 }
 
