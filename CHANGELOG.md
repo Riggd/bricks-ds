@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `bricks-ds` runs an interactive demo of all seven components when used on a terminal, and writes the answers to stdout as JSON.
+- `examples/compose`: a selector and a spinner embedded in one Bubble Tea program.
+
+### Fixed
+- The progress example no longer quits before its bar reaches 100%.
+
 ## [1.0.0] - 2026-12-26
 
 ### Added
@@ -41,6 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `inputselect`: options are no longer separated by blank lines.
 
 ### Fixed
+- `tokens`: the dark `Error` color now shows red instead of grey on 256-color terminals.
 - `bricks-ds`: errors are printed once and without the full usage text, unknown arguments are rejected, and `SIGTERM` exits with 143 instead of being reported as `SIGINT`.
 - Interactive components return `ErrNotTerminal` when stderr is redirected, instead of waiting for input on an invisible prompt.
 - `progress.Bar`: on narrow terminals, the bar and label are shortened to fit on one line instead of leaving part of every update behind.

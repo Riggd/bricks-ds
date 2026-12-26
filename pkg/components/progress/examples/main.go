@@ -39,6 +39,10 @@ func (m demoModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case stepMsg:
 		if m.percent >= 1.0 {
+			// Let the spring animation reach the target before quitting.
+			if m.bar.IsAnimating() {
+				return m, tickStep()
+			}
 			m.done = true
 			return m, tea.Quit
 		}
