@@ -110,6 +110,12 @@ func main() {
 
 ## Embedding in a Bubble Tea App
 
+[`examples/compose`](examples/compose/main.go) is a runnable program that embeds a selector and a spinner in one parent model:
+
+```bash
+go run ./examples/compose
+```
+
 Each `NewModel` returns a `tea.Model`. Forward messages to it and handle the `DoneMsg` or `CancelledMsg` it sends when the user finishes. Components never quit your program themselves.
 
 ```go
