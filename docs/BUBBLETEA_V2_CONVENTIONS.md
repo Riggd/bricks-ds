@@ -241,7 +241,8 @@ Every interactive or animated Bricks-DS component should support **both** direct
   - When `Start(msg)` runs a `tea.Program` in a background goroutine, pass:
     - `tea.WithOutput(s.out)` (defaulting to `os.Stderr`)
     - `tea.WithInput(nil)` (prevents the background spinner from competing for stdin or opening `/dev/tty`)
-    - `tea.WithoutSignalHandler()` (background spinners should not hijack the host CLI's signal handler)
+    - `tea.WithoutSignalHandler()` (Bubble Tea would swallow the signal and leave the host CLI running)
+    - On a terminal, catch `SIGINT`/`SIGTERM` separately, let the program restore the cursor, then send the signal to the process again so the host CLI still terminates or runs its own handler. Hosts can opt out with `WithoutSignalHandler()`.
     - `colorProfileOption(s.theme)`
   - `Stop()` triggers `p.Quit()`, waits for the `Run()` goroutine to finish (`<-done`), and ensures the line is cleanly cleared.
   - Fallback / non-TTY behavior: if `s.out` is not a TTY or `tea.WithoutRenderer()` is used, ensure `Stop()` still cleans up cleanly without hanging or leaking goroutines.

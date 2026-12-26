@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `badge`: Semantic status badge (`default`, `primary`, `accent`, `success`, `warning`, `error`) with optional prefix and compact/padded layout.
 - Consistent `Prompt()` accessors on `confirm.Confirm` and `input_select.Selector`, and thread-safe `Message()` accessor on `spinner.Spinner`.
 - GoReleaser GitHub Actions release workflow (`.github/workflows/release.yml`) for `v*` tags.
+- `spinner.WithoutSignalHandler()` option for programs that stop the spinner from their own signal handler.
 - `CHANGELOG.md` and `CONTRIBUTING.md` ahead of `v1.0.0`.
 
 ### Changed
@@ -26,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - `input_select` and `table`: long lists now scroll to fit the terminal height instead of pushing the selection off screen. Embedded models do this when they receive a `tea.WindowSizeMsg`.
+- `spinner`: `SIGINT` (Ctrl+C) and `SIGTERM` no longer leave the terminal cursor hidden. The signal is sent again after cleanup, so programs with their own handler receive it twice unless they use `WithoutSignalHandler()`. Windows is unchanged.
 - `table`: the selected row is now marked with `>` in every mode, including `NO_COLOR`, and its highlight color covers the whole row.
 
 ## [0.2.0] - 2026-12-25

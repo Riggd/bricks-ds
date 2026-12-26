@@ -3,7 +3,10 @@ package spinner
 import (
 	"io"
 	"os"
+	"os/signal"
+	"runtime"
 	"sync"
+	"syscall"
 	"time"
 
 	bubblespinner "charm.land/bubbles/v2/spinner"
@@ -102,29 +105,56 @@ func (m Model) Frames() []string {
 // Spinner represents a standalone terminal spinner backed by Bubble Tea v2.
 // Start and Stop are safe for concurrent use.
 type Spinner struct {
-	mu      sync.Mutex // guards active, message, program, done, out
-	theme   tokens.Theme
-	variant SpinnerVariant
-	frames  []string
-	out     io.Writer
-	active  bool
-	message string
-	program *tea.Program
-	done    chan struct{}
+	mu            sync.Mutex // guards active, message, program, done, out
+	theme         tokens.Theme
+	variant       SpinnerVariant
+	frames        []string
+	out           io.Writer
+	forceTerminal bool // treat out as a terminal, for testing
+	ignoreSignals bool
+	active        bool
+	message       string
+	program       *tea.Program
+	done          chan struct{}
+}
+
+// Option configures a standalone Spinner.
+type Option func(*Spinner)
+
+// WithoutSignalHandler stops the spinner from handling SIGINT and SIGTERM.
+//
+// By default, a spinner that receives one of these signals while running on a
+// terminal clears itself, restores the cursor, and sends the signal to the
+// process again, so that a program without its own handler still terminates.
+// A program that does have a handler therefore receives the signal twice. Use
+// this option if that matters, for example because a second signal forces an
+// immediate exit, and call Stop from the program's own handler instead.
+//
+// Signals are never handled on Windows, where they cannot be sent again.
+func WithoutSignalHandler() Option {
+	return func(s *Spinner) {
+		s.ignoreSignals = true
+	}
 }
 
 // New creates a new standalone spinner component writing UI output to os.Stderr.
-func New(theme tokens.Theme, variant SpinnerVariant) *Spinner {
+func New(theme tokens.Theme, variant SpinnerVariant, opts ...Option) *Spinner {
 	spec := spinnerForVariant(variant)
 	frames := make([]string, len(spec.Frames))
 	copy(frames, spec.Frames)
 
-	return &Spinner{
+	s := &Spinner{
 		theme:   theme,
 		variant: variant,
 		frames:  frames,
 		out:     os.Stderr,
 	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(s)
+		}
+	}
+	return s
 }
 
 // Start displays the spinner with the given message in a background Bubble Tea program.
@@ -148,7 +178,8 @@ func (s *Spinner) Start(msg string) {
 		tea.WithoutSignalHandler(),
 		colorProfileOption(s.theme),
 	}
-	if !isTerminal(out) {
+	onTerminal := s.forceTerminal || isTerminal(out)
+	if !onTerminal {
 		opts = append(opts, tea.WithoutRenderer())
 		if content := model.View().Content; content != "" {
 			_, _ = io.WriteString(out, content+"\n")
@@ -162,10 +193,63 @@ func (s *Spinner) Start(msg string) {
 	s.program = p
 	s.done = done
 
+	run := func() { _, _ = p.Run() }
+	if onTerminal && !s.ignoreSignals && runtime.GOOS != "windows" {
+		run = withSignals(p, run)
+	}
 	go func() {
 		defer close(done)
-		_, _ = p.Run()
+		run()
 	}()
+}
+
+// withSignals wraps run, which runs p, so that SIGINT and SIGTERM stop p and are
+// sent again once it has restored the terminal. It starts listening immediately,
+// before the wrapped function is called.
+func withSignals(p *tea.Program, run func()) func() {
+	var handled []os.Signal
+	for _, sig := range []os.Signal{os.Interrupt, syscall.SIGTERM} {
+		// Listening for an ignored signal would stop it from being ignored.
+		if !signal.Ignored(sig) {
+			handled = append(handled, sig)
+		}
+	}
+	if len(handled) == 0 {
+		return run // Notify with no signals would listen for all of them.
+	}
+	received := make(chan os.Signal, 1)
+	signal.Notify(received, handled...)
+
+	return func() {
+		finished := make(chan struct{})
+		caught := make(chan os.Signal, 1)
+		go func() {
+			defer close(caught)
+			select {
+			case sig := <-received:
+				caught <- sig
+				p.Send(stopMsg{})
+			case <-finished:
+			}
+		}()
+
+		run()
+		close(finished)
+		signal.Stop(received)
+
+		sig, ok := <-caught
+		if !ok {
+			// The signal may have arrived just as the program finished.
+			select {
+			case sig = <-received:
+			default:
+				return
+			}
+		}
+		if self, err := os.FindProcess(os.Getpid()); err == nil {
+			_ = self.Signal(sig)
+		}
+	}
 }
 
 // Stop stops the spinner, clears its output, and waits for the background

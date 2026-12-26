@@ -29,3 +29,10 @@ func (s *Spinner) SetOutput(w io.Writer) {
 	defer s.mu.Unlock()
 	s.out = w
 }
+
+// ForceTerminal treats the output as a terminal for testing.
+func (s *Spinner) ForceTerminal() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.forceTerminal = true
+}
