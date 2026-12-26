@@ -17,4 +17,6 @@ Then open http://localhost:8000.
 
 The hero art is text drawn by `hero.js`. It holds still for visitors who prefer reduced motion and has a pause button.
 
-The site is not deployed.
+## Deploying
+
+`.github/workflows/pages.yml` publishes this folder to GitHub Pages when a change to it reaches `main`. In the repository settings, set Pages to use GitHub Actions as its source.
