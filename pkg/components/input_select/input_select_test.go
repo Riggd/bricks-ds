@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/riggd/bricks-ds/pkg/components/input_select"
 	"github.com/riggd/bricks-ds/pkg/testutil"
 	"github.com/riggd/bricks-ds/pkg/tokens"
@@ -330,6 +331,32 @@ func TestModel_ScrollsToFitHeight(t *testing.T) {
 				check()
 			}
 		})
+	}
+}
+
+func TestModel_PromptWraps(t *testing.T) {
+	prompt := "Which of these environments should we deploy to?"
+	options := []string{"dev", "staging", "prod", "dr"}
+	var m tea.Model = input_select.NewModel(tokens.DefaultTheme(), prompt, options)
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 20, Height: 5})
+	for range options {
+		lines := strings.Split(ansi.Strip(m.View().Content), "\n")
+		if len(lines) > 5 {
+			t.Fatalf("view has %d lines, want at most 5: %q", len(lines), lines)
+		}
+		for _, line := range lines {
+			if ansi.StringWidth(line) > 20 {
+				t.Fatalf("line is wider than 20 columns: %q", line)
+			}
+		}
+		text := strings.Join(strings.Fields(strings.Join(lines, " ")), " ")
+		if !strings.HasPrefix(text, prompt) {
+			t.Fatalf("view does not start with the whole prompt: %q", text)
+		}
+		if want := "> " + m.(input_select.Model).Selected(); !strings.Contains(text, want) {
+			t.Fatalf("view is missing %q: %q", want, text)
+		}
+		m, _ = m.Update(testutil.KeyPress(tea.KeyDown))
 	}
 }
 

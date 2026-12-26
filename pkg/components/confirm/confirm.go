@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 	"golang.org/x/term"
 )
@@ -64,12 +65,17 @@ func WithNegative(label string) Option {
 }
 
 // Model is an embeddable Bubble Tea v2 confirmation model implementing tea.Model.
+//
+// The prompt wraps to fit the width of the last tea.WindowSizeMsg passed to
+// Update. A parent that gives the prompt only part of the screen should forward
+// a message with that part's width.
 type Model struct {
 	theme       tokens.Theme
 	prompt      string
 	affirmative string
 	negative    string
 	value       bool
+	width       int // available columns, or 0 if unknown
 	done        bool
 	cancelled   bool
 }
@@ -103,6 +109,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width = msg.Width
+		return m, nil
+
 	case tea.InterruptMsg:
 		m.cancelled = true
 		return m, tea.Quit
@@ -142,7 +152,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m Model) View() tea.View {
 	var b strings.Builder
 	if m.prompt != "" {
-		b.WriteString(styleFor(m.theme, m.theme.Primary).Render(m.prompt))
+		b.WriteString(styleFor(m.theme, m.theme.Primary).Render(m.wrappedPrompt()))
 		b.WriteByte('\n')
 	}
 
@@ -160,6 +170,15 @@ func (m Model) View() tea.View {
 	b.WriteString(styleFor(m.theme, negColor).Render(m.negative))
 
 	return tea.NewView(b.String())
+}
+
+// wrappedPrompt returns the prompt broken into lines that fit the available
+// columns.
+func (m Model) wrappedPrompt() string {
+	if m.width <= 0 {
+		return m.prompt
+	}
+	return ansi.Wrap(m.prompt, m.width, "")
 }
 
 // Confirmed reports whether the user completed the prompt with the affirmative choice.

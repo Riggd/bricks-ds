@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/riggd/bricks-ds/pkg/components/confirm"
 	"github.com/riggd/bricks-ds/pkg/testutil"
 	"github.com/riggd/bricks-ds/pkg/tokens"
@@ -380,6 +381,23 @@ func TestModel_ViewMonochromeAndColor(t *testing.T) {
 		if cv.Cursor != nil {
 			t.Fatal("expected hidden cursor (Cursor=nil)")
 		}
+	}
+}
+
+func TestModel_PromptWraps(t *testing.T) {
+	prompt := "Delete the production database and all of its backups?"
+	var m tea.Model = confirm.NewModel(tokens.DefaultTheme(), prompt)
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 20, Height: 24})
+
+	content := ansi.Strip(m.View().Content)
+	for _, line := range strings.Split(content, "\n") {
+		if ansi.StringWidth(line) > 20 {
+			t.Fatalf("line is wider than 20 columns: %q", line)
+		}
+	}
+	text := strings.Join(strings.Fields(content), " ")
+	if want := prompt + " Yes > No"; text != want {
+		t.Fatalf("view text = %q, want %q", text, want)
 	}
 }
 

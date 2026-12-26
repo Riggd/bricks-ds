@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 	"golang.org/x/term"
 )
@@ -26,16 +27,17 @@ var (
 
 // Model is an embeddable Bubble Tea v2 selection model implementing tea.Model.
 //
-// Options scroll to fit the height of the last tea.WindowSizeMsg passed to
-// Update. A parent that gives the selector only part of the screen should
-// forward a message with that part's height. All options are shown until a
-// size is received.
+// Options scroll and the prompt wraps to fit the size of the last
+// tea.WindowSizeMsg passed to Update. A parent that gives the selector only part
+// of the screen should forward a message with that part's size. All options are
+// shown until a size is received.
 type Model struct {
 	theme     tokens.Theme
 	prompt    string
 	options   []string
 	selected  int
 	offset    int // index of the first visible option
+	width     int // available columns, or 0 if unknown
 	height    int // available lines including the prompt, or 0 if unknown
 	done      bool
 	cancelled bool
@@ -63,6 +65,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
+		m.width = msg.Width
 		m.height = msg.Height
 		m.scrollToSelected()
 		return m, nil
@@ -106,12 +109,12 @@ func (m Model) View() tea.View {
 		if m.prompt == "" {
 			return tea.NewView("")
 		}
-		return tea.NewView(styleFor(m.theme, m.theme.Primary).Render(m.prompt))
+		return tea.NewView(styleFor(m.theme, m.theme.Primary).Render(m.wrappedPrompt()))
 	}
 
 	var b strings.Builder
 	if m.prompt != "" {
-		b.WriteString(styleFor(m.theme, m.theme.Primary).Render(m.prompt))
+		b.WriteString(styleFor(m.theme, m.theme.Primary).Render(m.wrappedPrompt()))
 		b.WriteByte('\n')
 	}
 
@@ -133,6 +136,15 @@ func (m Model) View() tea.View {
 	return tea.NewView(b.String())
 }
 
+// wrappedPrompt returns the prompt broken into lines that fit the available
+// columns.
+func (m Model) wrappedPrompt() string {
+	if m.width <= 0 {
+		return m.prompt
+	}
+	return ansi.Wrap(m.prompt, m.width, "")
+}
+
 // optionLines returns the number of lines available for options, or 0 if there
 // is no limit.
 func (m Model) optionLines() int {
@@ -141,7 +153,7 @@ func (m Model) optionLines() int {
 	}
 	lines := m.height
 	if m.prompt != "" {
-		lines -= lipgloss.Height(m.prompt)
+		lines -= lipgloss.Height(m.wrappedPrompt())
 	}
 	return max(1, lines)
 }
