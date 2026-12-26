@@ -1,11 +1,11 @@
-package text_input
+package textinput
 
 import (
 	"io"
 	"os"
 	"strings"
 
-	"charm.land/bubbles/v2/textinput"
+	bubblestextinput "charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/riggd/bricks-ds/internal/tui"
@@ -22,18 +22,30 @@ var (
 	ErrCancelled = components.ErrCancelled
 )
 
+// EchoMode controls how typed text is displayed.
+type EchoMode int
+
+const (
+	// EchoNormal displays text as typed. This is the default.
+	EchoNormal EchoMode = iota
+	// EchoPassword displays a mask character in place of each character.
+	EchoPassword
+	// EchoNone displays nothing.
+	EchoNone
+)
+
 type options struct {
 	placeholder      string
 	defaultValue     string
 	charLimit        int
-	echoMode         textinput.EchoMode
+	echoMode         EchoMode
 	echoCharacter    rune
 	hasEchoCharacter bool
 	width            int
 	validate         func(string) error
 }
 
-// Option configures a text_input Model or TextInput.
+// Option configures a textinput Model or TextInput.
 type Option func(*options)
 
 // WithPlaceholder sets the placeholder text shown when the input is empty.
@@ -58,17 +70,17 @@ func WithCharLimit(limit int) Option {
 	}
 }
 
-// WithEchoMode sets the echo behavior (e.g. EchoNormal, EchoPassword, EchoNone).
-func WithEchoMode(mode textinput.EchoMode) Option {
+// WithEchoMode sets the echo behavior (EchoNormal, EchoPassword, or EchoNone).
+func WithEchoMode(mode EchoMode) Option {
 	return func(o *options) {
 		o.echoMode = mode
 	}
 }
 
-// WithPasswordMask masks typed characters with '*' using textinput.EchoPassword.
+// WithPasswordMask masks typed characters with '*' using EchoPassword.
 func WithPasswordMask() Option {
 	return func(o *options) {
-		o.echoMode = textinput.EchoPassword
+		o.echoMode = EchoPassword
 		if !o.hasEchoCharacter {
 			o.echoCharacter = '*'
 			o.hasEchoCharacter = true
@@ -118,7 +130,7 @@ type CancelledMsg struct{}
 type Model struct {
 	theme     tokens.Theme
 	prompt    string
-	input     textinput.Model
+	input     bubblestextinput.Model
 	width     int // width set by WithWidth, or 0 to fill the available columns
 	maxWidth  int // available columns, or 0 if unknown
 	validate  func(string) error
@@ -136,12 +148,19 @@ func NewModel(theme tokens.Theme, prompt string, opts ...Option) Model {
 		}
 	}
 
-	ti := textinput.New()
+	ti := bubblestextinput.New()
 	ti.SetVirtualCursor(false)
 	ti.SetStyles(stylesForTheme(theme))
 	ti.Placeholder = cfg.placeholder
 	ti.CharLimit = cfg.charLimit
-	ti.EchoMode = cfg.echoMode
+	switch cfg.echoMode {
+	case EchoPassword:
+		ti.EchoMode = bubblestextinput.EchoPassword
+	case EchoNone:
+		ti.EchoMode = bubblestextinput.EchoNone
+	default:
+		ti.EchoMode = bubblestextinput.EchoNormal
+	}
 	if cfg.hasEchoCharacter {
 		ti.EchoCharacter = cfg.echoCharacter
 	}
@@ -332,21 +351,21 @@ func (t *TextInput) Run() (string, error) {
 	return final.Value(), nil
 }
 
-func stylesForTheme(theme tokens.Theme) textinput.Styles {
-	return textinput.Styles{
-		Focused: textinput.StyleState{
+func stylesForTheme(theme tokens.Theme) bubblestextinput.Styles {
+	return bubblestextinput.Styles{
+		Focused: bubblestextinput.StyleState{
 			Text:        tui.StyleFor(theme, theme.Text),
 			Placeholder: tui.StyleFor(theme, theme.Secondary),
 			Suggestion:  tui.StyleFor(theme, theme.Secondary),
 			Prompt:      tui.StyleFor(theme, theme.Primary),
 		},
-		Blurred: textinput.StyleState{
+		Blurred: bubblestextinput.StyleState{
 			Text:        tui.StyleFor(theme, theme.Text),
 			Placeholder: tui.StyleFor(theme, theme.Secondary),
 			Suggestion:  tui.StyleFor(theme, theme.Secondary),
 			Prompt:      tui.StyleFor(theme, theme.Secondary),
 		},
-		Cursor: textinput.CursorStyle{
+		Cursor: bubblestextinput.CursorStyle{
 			Color: tui.ColorFor(theme, theme.Primary),
 			Shape: tea.CursorBar,
 			Blink: true,

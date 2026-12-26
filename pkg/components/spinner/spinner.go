@@ -16,14 +16,14 @@ import (
 	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 
-// SpinnerVariant defines the visual style of the spinner.
-type SpinnerVariant string
+// Variant defines the visual style of the spinner.
+type Variant string
 
 const (
-	VariantDots     SpinnerVariant = "dots"
-	VariantLine     SpinnerVariant = "line"
-	VariantMiniDots SpinnerVariant = "minidots"
-	VariantPulse    SpinnerVariant = "pulse"
+	VariantDots     Variant = "dots"
+	VariantLine     Variant = "line"
+	VariantMiniDots Variant = "minidots"
+	VariantPulse    Variant = "pulse"
 )
 
 type stopMsg struct{}
@@ -32,13 +32,13 @@ type stopMsg struct{}
 type Model struct {
 	spinner  bubblespinner.Model
 	theme    tokens.Theme
-	variant  SpinnerVariant
+	variant  Variant
 	message  string
 	quitting bool
 }
 
 // NewModel creates an embeddable Bubble Tea v2 spinner model.
-func NewModel(theme tokens.Theme, variant SpinnerVariant, message string) Model {
+func NewModel(theme tokens.Theme, variant Variant, message string) Model {
 	sp := bubblespinner.New(
 		bubblespinner.WithSpinner(spinnerForVariant(variant)),
 		bubblespinner.WithStyle(tui.StyleFor(theme, theme.Accent)),
@@ -106,7 +106,7 @@ func (m Model) Frames() []string {
 type Spinner struct {
 	mu            sync.Mutex // guards active, message, program, done, out
 	theme         tokens.Theme
-	variant       SpinnerVariant
+	variant       Variant
 	frames        []string
 	out           io.Writer
 	forceTerminal bool // treat out as a terminal, for testing
@@ -137,7 +137,7 @@ func WithoutSignalHandler() Option {
 }
 
 // New creates a new standalone spinner component writing UI output to os.Stderr.
-func New(theme tokens.Theme, variant SpinnerVariant, opts ...Option) *Spinner {
+func New(theme tokens.Theme, variant Variant, opts ...Option) *Spinner {
 	spec := spinnerForVariant(variant)
 	frames := make([]string, len(spec.Frames))
 	copy(frames, spec.Frames)
@@ -277,7 +277,7 @@ func (s *Spinner) Message() string {
 	return s.message
 }
 
-func spinnerForVariant(variant SpinnerVariant) bubblespinner.Spinner {
+func spinnerForVariant(variant Variant) bubblespinner.Spinner {
 	switch variant {
 	case VariantLine:
 		return bubblespinner.Spinner{

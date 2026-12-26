@@ -1,6 +1,6 @@
 # Bubble Tea v2 Conventions for Bricks-DS
 
-> Reference guide for Phase 2 (`v0.2`) component migrations (`input_select`, `spinner`, `pkg/testutil`, and `.agent/skills/create-component`) and future Phase 3 components.
+> Reference guide for Phase 2 (`v0.2`) component migrations (`inputselect`, `spinner`, `pkg/testutil`, and `.agent/skills/create-component`) and future Phase 3 components.
 >
 > All APIs below are verified directly against the pinned module versions in `go.mod`.
 
@@ -44,7 +44,7 @@ func (m model) View() tea.View {
 Key `tea.View` fields relevant to Bricks-DS:
 - `Content string`: rendered terminal output (styled string).
 - `Cursor *tea.Cursor`: declarative cursor positioning/visibility (replaces manual cursor hide/show escapes inside Bubble Tea programs; `tea.NewView` hides the cursor by default unless `Cursor` is non-nil).
-- `AltScreen bool`: declarative alternate-screen toggle (replaces `tea.WithAltScreen()` / `tea.EnterAltScreen`). Inline Bricks-DS components like `input_select` and `spinner` leave `AltScreen: false`.
+- `AltScreen bool`: declarative alternate-screen toggle (replaces `tea.WithAltScreen()` / `tea.EnterAltScreen`). Inline Bricks-DS components like `inputselect` and `spinner` leave `AltScreen: false`.
 
 ### 2.2 Sub-Models (`charm.land/bubbles/v2`)
 
@@ -180,7 +180,7 @@ Every Bricks-DS component **must**:
 
 In Bubble Tea v2, if `WithInput` is omitted or `os.Stdin` is not a terminal, `Program.Run()` attempts `tea.OpenTTY()` (`/dev/tty`). Additionally, if a piped `*os.File` is passed via `tea.WithInput(r)`, Bubble Tea would start rendering to `out` before failing.
 
-Interactive components (such as `input_select.Selector`) **must** check terminal status **before** constructing or running `tea.Program`, preserving zero output on piped input:
+Interactive components (such as `inputselect.Selector`) **must** check terminal status **before** constructing or running `tea.Program`, preserving zero output on piped input:
 
 ```go
 if f, ok := s.in.(*os.File); ok {
@@ -218,7 +218,7 @@ if f, ok := s.in.(*os.File); ok {
 
 Every interactive or animated Bricks-DS component should support **both** direct composition inside a parent Bubble Tea v2 application and ergonomic standalone use matching existing Bricks-DS APIs.
 
-### 6.1 Interactive Blocking Components (e.g., `input_select`)
+### 6.1 Interactive Blocking Components (e.g., `inputselect`)
 
 - **`Model` (embeddable):**
   - Constructor: `NewModel(theme tokens.Theme, prompt string, options []string) Model` (or `Selector` itself implements `tea.Model` cleanly without mutex/channel state).
@@ -236,7 +236,7 @@ Every interactive or animated Bricks-DS component should support **both** direct
   - Wraps `charm.land/bubbles/v2/spinner.Model` styled with `theme.Accent` (gated by `theme.IsColor`).
   - Implements `tea.Model` (`Init() tea.Cmd`, `Update(tea.Msg) (tea.Model, tea.Cmd)`, `View() tea.View`), plus `SetMessage(msg string)` / `Message() string`.
 - **Standalone wrapper (`*Spinner`):**
-  - Preserves `New(theme tokens.Theme, variant SpinnerVariant) *Spinner`, `Start(msg string)`, and `Stop()`.
+  - Preserves `New(theme tokens.Theme, variant Variant) *Spinner`, `Start(msg string)`, and `Stop()`.
   - Guarded by `sync.Mutex` so concurrent `Start`/`Stop` and double `Start`/`Stop` calls are race-free and idempotent (`go test -race ./...`).
   - When `Start(msg)` runs a `tea.Program` in a background goroutine, pass:
     - `tea.WithOutput(s.out)` (defaulting to `os.Stderr`)
@@ -258,25 +258,25 @@ Prefer **two complementary layers** of tests (neither requires a real PTY):
 Test `Init()`, `Update(...)`, and `View()` directly on the model:
 
 ```go
-m := input_select.NewModel(tokens.MonochromeTheme(), "Pick:", []string{"A", "B"})
+m := inputselect.NewModel(tokens.MonochromeTheme(), "Pick:", []string{"A", "B"})
 
 // Navigate down
 updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
-m = updated.(input_select.Model)
+m = updated.(inputselect.Model)
 if cmd != nil {
 	t.Fatalf("unexpected cmd on navigation: %v", cmd)
 }
 
 // Confirm selection
 updated, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-m = updated.(input_select.Model)
+m = updated.(inputselect.Model)
 if m.Selected() != "B" {
 	t.Fatalf("got %q, want %q", m.Selected(), "B")
 }
 if cmd == nil {
 	t.Fatal("expected a command")
 }
-testutil.AssertMsg(t, cmd, input_select.DoneMsg{Index: 1, Value: "B"})
+testutil.AssertMsg(t, cmd, inputselect.DoneMsg{Index: 1, Value: "B"})
 
 // Verify View().Content has no ANSI color codes in MonochromeTheme
 view := m.View()
@@ -311,7 +311,7 @@ finalModel, err := p.Run()
 Notes for `pkg/testutil/tui.go` migration in Wave 2:
 - Always pass `tea.WithContext(ctx)` (with a bounded timeout), `tea.WithInput(...)`, `tea.WithOutput(...)`, `tea.WithWindowSize(w, h)`, and `tea.WithoutSignals()` in tests.
 - Use `tea.WithColorProfile(colorprofile.ASCII)` when asserting plain-text output, or `tea.WithoutRenderer()` when testing non-rendering lifecycle behavior.
-- Remove legacy `term.MakeRaw` / `term.Restore` mock hooks (`MockMakeRaw`, `MockRestoreRaw`) once `input_select` migrates to `tea.Program`, as Bubble Tea v2 manages raw mode internally when input is a TTY and skips raw mode automatically when input is a `bytes.Buffer` or `nil`.
+- Remove legacy `term.MakeRaw` / `term.Restore` mock hooks (`MockMakeRaw`, `MockRestoreRaw`) once `inputselect` migrates to `tea.Program`, as Bubble Tea v2 manages raw mode internally when input is a TTY and skips raw mode automatically when input is a `bytes.Buffer` or `nil`.
 
 ---
 

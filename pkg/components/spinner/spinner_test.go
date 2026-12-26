@@ -22,7 +22,7 @@ func TestSpinner_StartStop(t *testing.T) {
 
 	tests := []struct {
 		name    string
-		variant spinner.SpinnerVariant
+		variant spinner.Variant
 	}{
 		{"Dots", spinner.VariantDots},
 		{"Line", spinner.VariantLine},
@@ -134,7 +134,7 @@ func TestNew_Variants(t *testing.T) {
 
 	tests := []struct {
 		name           string
-		variant        spinner.SpinnerVariant
+		variant        spinner.Variant
 		expectedFrames int
 		firstFrame     string
 	}{
@@ -212,7 +212,7 @@ func TestModel_InitUpdateView(t *testing.T) {
 
 func TestModel_MonochromeNoANSI(t *testing.T) {
 	variants := []struct {
-		variant spinner.SpinnerVariant
+		variant spinner.Variant
 		want    string
 	}{
 		{spinner.VariantDots, "⠋ Loading..."},

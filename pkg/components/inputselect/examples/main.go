@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/riggd/bricks-ds/pkg/components/input_select"
+	"github.com/riggd/bricks-ds/pkg/components/inputselect"
 	"github.com/riggd/bricks-ds/pkg/output"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 )
@@ -24,12 +24,12 @@ func main() {
 	}
 
 	// Create Selector
-	sel := input_select.New(theme, "Select an action:", options)
+	sel := inputselect.New(theme, "Select an action:", options)
 
 	// Run Selector
 	selected, err := sel.Run()
 	if err != nil {
-		if errors.Is(err, input_select.ErrCancelled) {
+		if errors.Is(err, inputselect.ErrCancelled) {
 			fmt.Fprintln(os.Stderr, "\nCancelled.")
 			os.Exit(130)
 		}

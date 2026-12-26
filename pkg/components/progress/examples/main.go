@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	bubblesprogress "charm.land/bubbles/v2/progress"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/riggd/bricks-ds/pkg/components/progress"
@@ -48,12 +47,10 @@ func (m demoModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.percent = 1.0
 		}
 		return m, tea.Batch(m.bar.SetPercent(m.percent), tickStep())
-	case bubblesprogress.FrameMsg:
-		updated, cmd := m.bar.Update(msg)
-		m.bar = updated.(progress.Model)
-		return m, cmd
 	}
-	return m, nil
+	updated, cmd := m.bar.Update(msg)
+	m.bar = updated.(progress.Model)
+	return m, cmd
 }
 
 func (m demoModel) View() tea.View {

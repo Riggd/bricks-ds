@@ -1,4 +1,4 @@
-package input_select
+package inputselect
 
 import (
 	"errors"
@@ -34,6 +34,21 @@ type DoneMsg struct {
 // CancelledMsg is sent by Model when the user cancels selection (for example, Ctrl+C or Esc).
 type CancelledMsg struct{}
 
+type config struct {
+	selected int
+}
+
+// Option configures a selection Model or Selector.
+type Option func(*config)
+
+// WithSelected sets the zero-based index of the initially highlighted option
+// (defaults to 0). An index out of range highlights the nearest option.
+func WithSelected(index int) Option {
+	return func(c *config) {
+		c.selected = index
+	}
+}
+
 // Model is an embeddable Bubble Tea v2 selection model implementing tea.Model.
 //
 // Options scroll and the prompt wraps to fit the size of the last
@@ -56,11 +71,18 @@ type Model struct {
 }
 
 // NewModel creates an embeddable Bubble Tea v2 selection model.
-func NewModel(theme tokens.Theme, prompt string, options []string) Model {
+func NewModel(theme tokens.Theme, prompt string, options []string, opts ...Option) Model {
+	var cfg config
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&cfg)
+		}
+	}
 	return Model{
-		theme:   theme,
-		prompt:  prompt,
-		options: slices.Clone(options),
+		theme:    theme,
+		prompt:   prompt,
+		options:  slices.Clone(options),
+		selected: max(0, min(cfg.selected, len(options)-1)),
 	}
 }
 
@@ -231,20 +253,22 @@ func (m Model) Options() []string {
 
 // Selector allows users to choose from a list of options.
 type Selector struct {
-	theme   tokens.Theme
-	prompt  string
-	options []string
-	in      io.Reader
-	out     io.Writer
-	opts    []tea.ProgramOption
+	theme       tokens.Theme
+	prompt      string
+	options     []string
+	opts        []Option
+	in          io.Reader
+	out         io.Writer
+	programOpts []tea.ProgramOption
 }
 
 // New creates a new standalone selector component writing UI output to os.Stderr.
-func New(theme tokens.Theme, prompt string, options []string) *Selector {
+func New(theme tokens.Theme, prompt string, options []string, opts ...Option) *Selector {
 	return &Selector{
 		theme:   theme,
 		prompt:  prompt,
 		options: slices.Clone(options),
+		opts:    slices.Clone(opts),
 		in:      os.Stdin,
 		out:     os.Stderr,
 	}
@@ -262,8 +286,8 @@ func (s *Selector) Run() (string, error) {
 		return "", ErrNoOptions
 	}
 
-	model := NewModel(s.theme, s.prompt, s.options)
-	final, err := tui.Run(model, s.theme, s.in, s.out, s.opts...)
+	model := NewModel(s.theme, s.prompt, s.options, s.opts...)
+	final, err := tui.Run(model, s.theme, s.in, s.out, s.programOpts...)
 	if err != nil {
 		return "", err
 	}

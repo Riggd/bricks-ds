@@ -9,7 +9,7 @@ This skill creates the Bubble Tea v2 boilerplate structure for a new component i
 
 ## Usage
 
-To create a new component, run the `create.sh` script with the component name as an argument. Hyphenated or multi-word names (e.g., `status-badge`) are normalized to snake_case package/file names (`status_badge`) and PascalCase struct names (`StatusBadge`).
+To create a new component, run the `create.sh` script with the component name as an argument. Hyphenated or multi-word names (e.g., `status-badge`) are normalized to package/file names without separators (`statusbadge`) and PascalCase struct names (`StatusBadge`).
 
 ```bash
 ./.agent/skills/create-component/scripts/create.sh <component-name>

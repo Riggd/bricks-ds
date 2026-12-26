@@ -16,7 +16,7 @@ func main() {
 	// Define all variants to demonstrate
 	variants := []struct {
 		name    string
-		variant spinner.SpinnerVariant
+		variant spinner.Variant
 	}{
 		{"Dots", spinner.VariantDots},
 		{"Line", spinner.VariantLine},

@@ -8,16 +8,16 @@ if [ -z "$NAME" ]; then
 	exit 1
 fi
 
-# Normalize to lowercase snake_case for Go package, directory, and file names.
-PKG_NAME=$(printf '%s' "$NAME" | tr '[:upper:]' '[:lower:]' | tr ' -' '__' | tr -s '_' | sed 's/^_//;s/_$//')
+# Go package names use neither underscores nor hyphens, so keep the word
+# boundaries only for the PascalCase names of exported Go types.
+WORDS=$(printf '%s' "$NAME" | tr '[:upper:]' '[:lower:]' | tr ' -' '__')
+PKG_NAME=$(printf '%s' "$WORDS" | tr -d '_')
+STRUCT_NAME=$(printf '%s' "$WORDS" | awk -F'_' '{for (i=1; i<=NF; i++) if ($i != "") printf "%s%s", toupper(substr($i,1,1)), substr($i,2)}')
 
-if ! printf '%s' "$PKG_NAME" | grep -Eq '^[a-z][a-z0-9_]*$'; then
+if ! printf '%s' "$PKG_NAME" | grep -Eq '^[a-z][a-z0-9]*$'; then
 	echo "Error: Component name '$NAME' must produce a valid Go package name (letters, digits, hyphens, or underscores, starting with a letter)." >&2
 	exit 1
 fi
-
-# Convert snake_case to PascalCase for exported Go struct/type names.
-STRUCT_NAME=$(printf '%s' "$PKG_NAME" | awk -F'_' '{for (i=1; i<=NF; i++) if ($i != "") printf "%s%s", toupper(substr($i,1,1)), substr($i,2)}')
 
 BASE_DIR="pkg/components/${PKG_NAME}"
 EXAMPLES_DIR="${BASE_DIR}/examples"
@@ -54,12 +54,12 @@ var (
 	ErrCancelled = components.ErrCancelled
 )
 
-// ${STRUCT_NAME}Variant defines the visual style of the ${PKG_NAME} component.
-type ${STRUCT_NAME}Variant string
+// Variant defines the visual style of the ${PKG_NAME} component.
+type Variant string
 
 const (
 	// VariantDefault is the default visual style for ${STRUCT_NAME}.
-	VariantDefault ${STRUCT_NAME}Variant = "default"
+	VariantDefault Variant = "default"
 )
 
 // DoneMsg is sent by Model when the user completes the interaction.
@@ -74,14 +74,14 @@ type CancelledMsg struct{}
 // further input. It never quits the program; that is up to the parent.
 type Model struct {
 	theme     tokens.Theme
-	variant   ${STRUCT_NAME}Variant
+	variant   Variant
 	label     string
 	done      bool
 	cancelled bool
 }
 
 // NewModel creates a new embeddable ${PKG_NAME} Bubble Tea v2 model.
-func NewModel(theme tokens.Theme, variant ${STRUCT_NAME}Variant) Model {
+func NewModel(theme tokens.Theme, variant Variant) Model {
 	if variant == "" {
 		variant = VariantDefault
 	}
@@ -141,7 +141,7 @@ func (m Model) Theme() tokens.Theme {
 }
 
 // Variant returns the configured component variant.
-func (m Model) Variant() ${STRUCT_NAME}Variant {
+func (m Model) Variant() Variant {
 	return m.variant
 }
 
@@ -154,7 +154,7 @@ type ${STRUCT_NAME} struct {
 }
 
 // New creates a new standalone ${PKG_NAME} component defaulting UI output to os.Stderr.
-func New(theme tokens.Theme, variant ${STRUCT_NAME}Variant) *${STRUCT_NAME} {
+func New(theme tokens.Theme, variant Variant) *${STRUCT_NAME} {
 	return &${STRUCT_NAME}{
 		model: NewModel(theme, variant),
 		in:    os.Stdin,

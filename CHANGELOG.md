@@ -9,13 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - Five new Bubble Tea v2 components in `pkg/components/*` (each providing both an embeddable `tea.Model` and a standalone wrapper):
-  - `text_input`: Single-line text input with placeholder, default value, char limit, password masking, and validation.
+  - `textinput`: Single-line text input with placeholder, default value, char limit, password masking, and validation.
   - `confirm`: Interactive yes/no confirmation prompt with customizable labels and keyboard shortcuts (`y`/`n`, `Tab`, arrow/vim keys).
   - `progress`: Animated Bubble Tea v2 progress bar model and thread-safe standalone `Bar` with solid fill, custom characters, and spring options.
   - `table`: Static rendering and interactive row-selection table with theme-aware styling and defensive row/column copies.
   - `badge`: Semantic status badge (`default`, `primary`, `accent`, `success`, `warning`, `error`) with optional prefix and compact/padded layout.
-- Consistent `Prompt()` accessors on `confirm.Confirm` and `input_select.Selector`, and thread-safe `Message()` accessor on `spinner.Spinner`.
+- Consistent `Prompt()` accessors on `confirm.Confirm` and `inputselect.Selector`, and thread-safe `Message()` accessor on `spinner.Spinner`.
 - GoReleaser GitHub Actions release workflow (`.github/workflows/release.yml`) for `v*` tags.
+- `inputselect.WithSelected()` option to preselect an option.
 - `output.WithStdout` and `output.WithStderr` options for `output.NewManager`.
 - `components.ErrCancelled` and `components.ErrNotTerminal` in the new `pkg/components` package. The errors of each component package are now the same values, so one `errors.Is` check covers all of them.
 - `testutil.AssertMsg` for checking the message sent by a command.
@@ -23,20 +24,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `CHANGELOG.md` and `CONTRIBUTING.md` ahead of `v1.0.0`.
 
 ### Changed
-- **Breaking:** embedded `confirm`, `input_select`, `text_input`, and `table` models no longer quit the program when the user finishes. They send `DoneMsg` or `CancelledMsg` for the parent to handle. Standalone `Run()` is unchanged.
+- **Breaking:** embedded `confirm`, `inputselect`, `textinput`, and `table` models no longer quit the program when the user finishes. They send `DoneMsg` or `CancelledMsg` for the parent to handle. Standalone `Run()` is unchanged.
+- **Breaking:** renamed the packages `input_select` to `inputselect` and `text_input` to `textinput`, and `spinner.SpinnerVariant` to `spinner.Variant`.
+- **Breaking:** `table.Column`, `table.Row`, and the new `textinput.EchoMode` are defined by Bricks-DS instead of being Bubbles types. Pass `textinput.EchoPassword` and similar to `WithEchoMode`.
 - `output.Manager.PrintData` returns an error if the data cannot be written.
 - Prepared public APIs across `pkg/tokens`, `pkg/components/*`, and `pkg/output` for `v1.0.0` stability and removed the alpha status notice from `README.md`.
 - `table`: interactive tables are two columns wider to fit the selection marker, and static `Table.Render()` output no longer styles the first row as selected.
 
-- `input_select`: options are no longer separated by blank lines.
+- `inputselect`: options are no longer separated by blank lines.
 
 ### Fixed
-- `input_select` and `table`: long lists now scroll to fit the terminal height instead of pushing the selection off screen. Embedded models do this when they receive a `tea.WindowSizeMsg`.
+- `inputselect` and `table`: long lists now scroll to fit the terminal height instead of pushing the selection off screen. Embedded models do this when they receive a `tea.WindowSizeMsg`.
 - `spinner`: `SIGINT` (Ctrl+C) and `SIGTERM` no longer leave the terminal cursor hidden. The signal is sent again after cleanup, so programs with their own handler receive it twice unless they use `WithoutSignalHandler()`. Windows is unchanged.
 - `tokens`: `Theme.Colorize` supports `#RGB` colors and leaves text uncolored if the color is invalid, instead of printing it in black.
 - `output.Manager.PrintUI`, `progress.Bar`, and `spinner.Spinner` no longer write color codes when output is piped, and use only the colors the terminal supports. Set `CLICOLOR_FORCE=1` to keep colors in piped output.
-- `input_select` and `confirm`: long prompts wrap instead of being cut off at the terminal edge.
-- `text_input`: long values now scroll to stay visible, and long prompts and validation errors wrap, instead of being cut off at the terminal edge. `WithWidth` is capped to the terminal width.
+- `inputselect` and `confirm`: long prompts wrap instead of being cut off at the terminal edge.
+- `textinput`: long values now scroll to stay visible, and long prompts and validation errors wrap, instead of being cut off at the terminal edge. `WithWidth` is capped to the terminal width.
 - `table`: the selected row is now marked with `>` in every mode, including `NO_COLOR`, and its highlight color covers the whole row.
 
 ## [0.2.0] - 2026-12-25

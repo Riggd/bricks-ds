@@ -12,9 +12,9 @@ import (
 	"github.com/riggd/bricks-ds/internal/tui"
 	"github.com/riggd/bricks-ds/pkg/components"
 	"github.com/riggd/bricks-ds/pkg/components/confirm"
-	"github.com/riggd/bricks-ds/pkg/components/input_select"
+	"github.com/riggd/bricks-ds/pkg/components/inputselect"
 	"github.com/riggd/bricks-ds/pkg/components/table"
-	"github.com/riggd/bricks-ds/pkg/components/text_input"
+	"github.com/riggd/bricks-ds/pkg/components/textinput"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 
@@ -97,10 +97,10 @@ func TestRun_NotTerminal(t *testing.T) {
 
 func TestComponentsShareErrors(t *testing.T) {
 	for name, errs := range map[string][2]error{
-		"confirm":      {confirm.ErrCancelled, confirm.ErrNotTerminal},
-		"input_select": {input_select.ErrCancelled, input_select.ErrNotTerminal},
-		"table":        {table.ErrCancelled, table.ErrNotTerminal},
-		"text_input":   {text_input.ErrCancelled, text_input.ErrNotTerminal},
+		"confirm":     {confirm.ErrCancelled, confirm.ErrNotTerminal},
+		"inputselect": {inputselect.ErrCancelled, inputselect.ErrNotTerminal},
+		"table":       {table.ErrCancelled, table.ErrNotTerminal},
+		"textinput":   {textinput.ErrCancelled, textinput.ErrNotTerminal},
 	} {
 		if !errors.Is(errs[0], components.ErrCancelled) {
 			t.Errorf("%s.ErrCancelled is not components.ErrCancelled", name)

@@ -31,9 +31,9 @@ The token system ensures visual consistency across the application.
 *   **Dynamic Loading**: The `Load(noColor bool)` function automatically loads the monochrome theme when `noColor` is true or the [`NO_COLOR`](https://no-color.org) environment variable is set, and otherwise auto-detects `dark`/`light` mode from `COLORFGBG` (defaulting to `dark`).
 
 ### 2. UI Components (`pkg/components`)
-*   **Input Select** (`input_select`): Interactive option list with keyboard navigation (`ErrNoOptions`, `ErrNotTerminal`, `ErrCancelled`).
+*   **Input Select** (`inputselect`): Interactive option list with keyboard navigation (`ErrNoOptions`, `ErrNotTerminal`, `ErrCancelled`).
 *   **Spinner** (`spinner`): Thread-safe animated spinner supporting `dots`, `line`, `minidots`, and `pulse` variants.
-*   **Text Input** (`text_input`): Single-line text prompt with placeholder, default value, character limit, password masking, and validation.
+*   **Text Input** (`textinput`): Single-line text prompt with placeholder, default value, character limit, password masking, and validation.
 *   **Confirm** (`confirm`): Boolean yes/no confirmation prompt with customizable labels and `y`/`n`/`Tab`/arrow/vim shortcuts.
 *   **Progress** (`progress`): Animated Bubble Tea v2 progress bar and thread-safe standalone `Bar` with solid fill and custom fill characters.
 *   **Table** (`table`): Static table rendering and interactive row selection with theme-aware styling.
@@ -79,7 +79,7 @@ import (
     "fmt"
     "github.com/riggd/bricks-ds/pkg/output"
     "github.com/riggd/bricks-ds/pkg/tokens"
-    "github.com/riggd/bricks-ds/pkg/components/input_select"
+    "github.com/riggd/bricks-ds/pkg/components/inputselect"
 )
 
 func main() {
@@ -91,7 +91,7 @@ func main() {
     mgr.PrintUI("Welcome to Bricks-DS")
 
     // 3. Use a Component
-    sel := input_select.New(theme, "Choose an option:", []string{"Yes", "No", "Maybe"})
+    sel := inputselect.New(theme, "Choose an option:", []string{"Yes", "No", "Maybe"})
     choice, err := sel.Run()
     if err != nil {
         panic(err)
