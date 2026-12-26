@@ -9,3 +9,8 @@ func (b *Bar) SetOutput(w io.Writer) {
 	b.out = w
 	b.colors = nil
 }
+
+// ViewWithin exports viewWithin for testing purposes.
+func (m Model) ViewWithin(columns int, percent float64) string {
+	return m.viewWithin(columns, percent)
+}

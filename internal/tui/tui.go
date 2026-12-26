@@ -138,6 +138,20 @@ func Wrap(s string, width int) string {
 	return ansi.Wrap(s, width, "")
 }
 
+// TerminalWidth returns the number of columns of the terminal w, or 0 if w is not
+// a terminal or its size is unknown.
+func TerminalWidth(w io.Writer) int {
+	f, ok := w.(*os.File)
+	if !ok {
+		return 0
+	}
+	width, _, err := term.GetSize(int(f.Fd()))
+	if err != nil {
+		return 0
+	}
+	return width
+}
+
 // IsTerminal reports whether w is a terminal.
 func IsTerminal(w io.Writer) bool {
 	f, ok := w.(*os.File)

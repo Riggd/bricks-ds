@@ -9,11 +9,16 @@ import (
 	bubblesprogress "charm.land/bubbles/v2/progress"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	xansi "github.com/charmbracelet/x/ansi"
 	"github.com/riggd/bricks-ds/internal/ansi"
 	"github.com/riggd/bricks-ds/internal/termcolor"
 	"github.com/riggd/bricks-ds/internal/tui"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 )
+
+// minFittedWidth is the width that a Bar is not shrunk below, unless the terminal
+// itself is narrower. It leaves room for the percentage and a few segments.
+const minFittedWidth = 10
 
 type config struct {
 	width          int
@@ -243,6 +248,23 @@ func (m Model) IsAnimating() bool {
 	return m.progress.IsAnimating()
 }
 
+// viewWithin is like ViewAs, but fits the result on a line of the given number of
+// columns by shrinking the bar first and then the label.
+func (m Model) viewWithin(columns int, percent float64) string {
+	labelWidth := 0
+	if m.label != "" {
+		labelWidth = lipgloss.Width(m.label) + 1
+	}
+	if columns <= 0 || labelWidth+m.Width() <= columns {
+		return m.ViewAs(percent)
+	}
+
+	width := min(m.Width(), max(columns-labelWidth, minFittedWidth), columns)
+	m.SetWidth(width)
+	m.label = xansi.Truncate(m.label, max(0, columns-width-1), "…")
+	return xansi.Truncate(m.ViewAs(percent), columns, "")
+}
+
 func (m Model) renderWithLabel(bar string) string {
 	if m.label == "" {
 		return bar
@@ -285,7 +307,8 @@ func (b *Bar) Render(percent float64) string {
 
 // Set updates the current percentage (clamped to [0, 1]) and writes a static
 // single-line progress update to os.Stderr (or the configured writer), using
-// the colors it supports.
+// the colors it supports. On a terminal that is too narrow, the bar and then the
+// label are shortened to fit on one line.
 func (b *Bar) Set(percent float64) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -299,11 +322,11 @@ func (b *Bar) Set(percent float64) {
 	if b.colors == nil {
 		b.colors = termcolor.NewWriter(out)
 	}
-	rendered := b.model.ViewAs(p)
 	if tui.IsTerminal(out) {
+		rendered := b.model.viewWithin(tui.TerminalWidth(out), p)
 		_, _ = io.WriteString(b.colors, "\r"+ansi.ClearLine+rendered)
 	} else {
-		_, _ = io.WriteString(b.colors, rendered+"\n")
+		_, _ = io.WriteString(b.colors, b.model.ViewAs(p)+"\n")
 	}
 }
 
