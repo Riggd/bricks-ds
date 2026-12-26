@@ -19,6 +19,7 @@ import (
 )
 
 type model struct {
+	sized           chan struct{} // closed when the size is received
 	height          int
 	done, cancelled bool
 }
@@ -29,6 +30,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.height = msg.Height
+		close(m.sized)
 	case tea.KeyPressMsg:
 		m.done = msg.String() == "enter"
 		m.cancelled = msg.String() == "ctrl+c"
@@ -43,15 +45,23 @@ func (m model) Cancelled() bool { return m.cancelled }
 func TestRun(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
-		input io.Reader
+		input string
 		want  error
 	}{
-		{"done", strings.NewReader("x\r"), nil},
-		{"cancelled", strings.NewReader("x\x03"), components.ErrCancelled},
+		{"done", "x\r", nil},
+		{"cancelled", "x\x03", components.ErrCancelled},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			// The size and input are sent concurrently, so hold the input back
+			// until the model has its size.
+			sized := make(chan struct{})
+			in, keys := io.Pipe()
+			go func() {
+				<-sized
+				_, _ = io.WriteString(keys, tc.input)
+			}()
 			var out bytes.Buffer
-			m, err := tui.Run(model{}, tokens.MonochromeTheme(), tc.input, &out,
+			m, err := tui.Run(model{sized: sized}, tokens.MonochromeTheme(), in, &out,
 				tea.WithContext(t.Context()), tea.WithWindowSize(80, 24), tea.WithoutSignals())
 			if !errors.Is(err, tc.want) {
 				t.Fatalf("Run() error = %v, want %v", err, tc.want)
