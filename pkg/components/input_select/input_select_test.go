@@ -236,7 +236,7 @@ func TestModel_ViewMonochromeAndColor(t *testing.T) {
 		t.Fatalf("unexpected ANSI escape in monochrome view: %q", v.Content)
 	}
 
-	want := "Pick one:\n> Alpha\n\n  Beta\n\n  Gamma"
+	want := "Pick one:\n> Alpha\n  Beta\n  Gamma"
 	if v.Content != want {
 		t.Fatalf("monochrome view mismatch:\ngot:  %q\nwant: %q", v.Content, want)
 	}
@@ -246,7 +246,7 @@ func TestModel_ViewMonochromeAndColor(t *testing.T) {
 
 	updated, _ := mono.Update(tea.KeyPressMsg{Code: 'j', Text: "j"})
 	mono = updated.(input_select.Model)
-	wantMoved := "Pick one:\n  Alpha\n\n> Beta\n\n  Gamma"
+	wantMoved := "Pick one:\n  Alpha\n> Beta\n  Gamma"
 	if got := mono.View().Content; got != wantMoved {
 		t.Fatalf("moved view mismatch:\ngot:  %q\nwant: %q", got, wantMoved)
 	}
@@ -273,6 +273,72 @@ func TestModel_ViewMonochromeAndColor(t *testing.T) {
 		if cv.Cursor != nil {
 			t.Fatal("expected hidden cursor (Cursor=nil)")
 		}
+	}
+}
+
+func TestModel_ScrollsToFitHeight(t *testing.T) {
+	var options, multiline []string
+	for i := range 20 {
+		options = append(options, fmt.Sprintf("opt-%02d", i))
+		multiline = append(multiline, fmt.Sprintf("opt-%02d\ndetails", i))
+	}
+
+	for name, tc := range map[string]struct {
+		prompt  string
+		options []string
+	}{
+		"prompt":            {"Pick", options},
+		"no prompt":         {"", options},
+		"multi-line prompt": {"Pick\none", options},
+		"multi-line option": {"Pick", multiline},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var m tea.Model = input_select.NewModel(tokens.MonochromeTheme(), tc.prompt, tc.options)
+			height := 0
+			check := func() {
+				t.Helper()
+				content := m.View().Content
+				if lines := strings.Count(content, "\n") + 1; height > 0 && lines > height {
+					t.Fatalf("view has %d lines, want at most %d:\n%s", lines, height, content)
+				}
+				want := fmt.Sprintf("> opt-%02d", m.(input_select.Model).Index())
+				if !strings.Contains(content, want) {
+					t.Fatalf("selected option %q is not visible:\n%s", want, content)
+				}
+			}
+			resize := func(h int) {
+				t.Helper()
+				height = h
+				m, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: h})
+				check()
+			}
+
+			resize(8)
+			for range options {
+				m, _ = m.Update(testutil.KeyPress(tea.KeyDown))
+				check()
+			}
+			// Shrinking keeps the selection visible, growing fills the space again.
+			resize(5)
+			resize(50)
+			if content := m.View().Content; !strings.Contains(content, "opt-00") {
+				t.Fatalf("expected all options after growing:\n%s", content)
+			}
+			resize(6)
+			for range options {
+				m, _ = m.Update(testutil.KeyPress(tea.KeyUp))
+				check()
+			}
+		})
+	}
+}
+
+func TestModel_TinyHeightShowsSelection(t *testing.T) {
+	var m tea.Model = input_select.NewModel(tokens.MonochromeTheme(), "Pick", []string{"A", "B", "C"})
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 1})
+	m, _ = m.Update(testutil.KeyPress(tea.KeyDown))
+	if got, want := m.View().Content, "Pick\n> B"; got != want {
+		t.Fatalf("View() = %q, want %q", got, want)
 	}
 }
 
@@ -480,7 +546,7 @@ func TestRun_NoGapAfterSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	normalized := strings.ReplaceAll(harness.Output(), "\r\n", "\n")
-	if !strings.Contains(normalized, "Prompt\n> A\n\n  B") && !strings.Contains(normalized, "Prompt\n> A\n\n\x1b[DB") {
+	if !strings.Contains(normalized, "Prompt\n> A\n  B") {
 		t.Fatalf("expected clean option spacing in output, got %q", harness.Output())
 	}
 	// After the last option ("B"), Bubble Tea must advance to the next line

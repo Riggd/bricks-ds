@@ -25,11 +25,18 @@ var (
 )
 
 // Model is an embeddable Bubble Tea v2 selection model implementing tea.Model.
+//
+// Options scroll to fit the height of the last tea.WindowSizeMsg passed to
+// Update. A parent that gives the selector only part of the screen should
+// forward a message with that part's height. All options are shown until a
+// size is received.
 type Model struct {
 	theme     tokens.Theme
 	prompt    string
 	options   []string
 	selected  int
+	offset    int // index of the first visible option
+	height    int // available lines including the prompt, or 0 if unknown
 	done      bool
 	cancelled bool
 }
@@ -55,6 +62,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.height = msg.Height
+		m.scrollToSelected()
+		return m, nil
+
 	case tea.InterruptMsg:
 		m.cancelled = true
 		return m, tea.Quit
@@ -73,11 +85,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "up", "k":
 			if m.selected > 0 {
 				m.selected--
+				m.scrollToSelected()
 			}
 			return m, nil
 		case "down", "j":
 			if m.selected < len(m.options)-1 {
 				m.selected++
+				m.scrollToSelected()
 			}
 			return m, nil
 		}
@@ -101,7 +115,7 @@ func (m Model) View() tea.View {
 		b.WriteByte('\n')
 	}
 
-	for i, opt := range m.options {
+	for i := m.offset; i < m.visibleEnd(); i++ {
 		prefix := "  "
 		color := m.theme.Text
 		if i == m.selected {
@@ -109,15 +123,62 @@ func (m Model) View() tea.View {
 			color = m.theme.Primary
 		}
 
-		b.WriteString(prefix)
-		b.WriteString(styleFor(m.theme, color).Render(opt))
-
-		if i < len(m.options)-1 {
-			b.WriteString("\n\n")
+		if i > m.offset {
+			b.WriteByte('\n')
 		}
+		b.WriteString(prefix)
+		b.WriteString(styleFor(m.theme, color).Render(m.options[i]))
 	}
 
 	return tea.NewView(b.String())
+}
+
+// optionLines returns the number of lines available for options, or 0 if there
+// is no limit.
+func (m Model) optionLines() int {
+	if m.height <= 0 {
+		return 0
+	}
+	lines := m.height
+	if m.prompt != "" {
+		lines -= lipgloss.Height(m.prompt)
+	}
+	return max(1, lines)
+}
+
+// visibleEnd returns the index after the last option that fits on screen.
+// At least one option is always visible.
+func (m Model) visibleEnd() int {
+	limit := m.optionLines()
+	if limit == 0 {
+		return len(m.options)
+	}
+	end, used := m.offset, 0
+	for end < len(m.options) {
+		used += lipgloss.Height(m.options[end])
+		if used > limit && end > m.offset {
+			break
+		}
+		end++
+	}
+	return end
+}
+
+// scrollToSelected moves the visible window by as little as possible to include
+// the selected option, without leaving unused lines below the last option.
+func (m *Model) scrollToSelected() {
+	m.offset = min(m.offset, m.selected)
+	for m.offset < m.selected && m.visibleEnd() <= m.selected {
+		m.offset++
+	}
+	for m.offset > 0 {
+		prev := *m
+		prev.offset--
+		if prev.visibleEnd() < len(m.options) {
+			break
+		}
+		m.offset--
+	}
 }
 
 // Selected returns the currently selected option, or "" if cancelled or no options exist.
@@ -234,6 +295,11 @@ type runModel struct {
 }
 
 func (r runModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if size, ok := msg.(tea.WindowSizeMsg); ok && size.Height > 0 {
+		// Leave room for the trailing line added by View.
+		size.Height = max(1, size.Height-1)
+		msg = size
+	}
 	updated, cmd := r.Model.Update(msg)
 	r.Model = updated.(Model)
 	return r, cmd

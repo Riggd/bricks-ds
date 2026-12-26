@@ -439,6 +439,61 @@ func TestRender_MarkerFollowsSelection(t *testing.T) {
 	}
 }
 
+func TestModel_FitsTerminalHeight(t *testing.T) {
+	var rows []table.Row
+	for i := range 30 {
+		rows = append(rows, table.Row{fmt.Sprint(i), fmt.Sprintf("svc-%02d", i), "healthy"})
+	}
+
+	for name, opts := range map[string][]table.Option{
+		"default height":  nil,
+		"explicit height": {table.WithHeight(40)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := table.NewModel(tokens.MonochromeTheme(), sampleColumns(), rows, opts...)
+			full := m.Render()
+			update := func(msg tea.Msg, height int) {
+				t.Helper()
+				updated, _ := m.Update(msg)
+				m = updated.(table.Model)
+				content := m.Render()
+				if lines := strings.Count(content, "\n") + 1; lines > height {
+					t.Fatalf("view has %d lines, want at most %d:\n%s", lines, height, content)
+				}
+				if marked := markedLines(content); len(marked) != 1 || !strings.Contains(marked[0], rows[m.Cursor()][1]) {
+					t.Fatalf("marked lines = %q, want row %d", marked, m.Cursor())
+				}
+			}
+
+			update(tea.WindowSizeMsg{Width: 80, Height: 10}, 10)
+			for range 15 {
+				update(testutil.KeyPress(tea.KeyDown), 10)
+			}
+			update(tea.WindowSizeMsg{Width: 80, Height: 6}, 6)
+			for range 15 {
+				update(testutil.KeyPress(tea.KeyUp), 6)
+			}
+			update(tea.WindowSizeMsg{Width: 80, Height: 60}, 60)
+			if got := m.Render(); got != full {
+				t.Fatalf("table did not return to full height:\n%s\nwant:\n%s", got, full)
+			}
+		})
+	}
+
+	t.Run("rows added after resize", func(t *testing.T) {
+		m := table.NewModel(tokens.MonochromeTheme(), sampleColumns(), nil)
+		updated, _ := m.Update(tea.WindowSizeMsg{Width: 80, Height: 8})
+		m = updated.(table.Model)
+		m.SetRows(rows)
+		if lines := strings.Count(m.Render(), "\n") + 1; lines != 8 {
+			t.Fatalf("view has %d lines, want 8:\n%s", lines, m.Render())
+		}
+		if got := m.SelectedRow(); !slices.Equal(got, rows[0]) {
+			t.Fatalf("SelectedRow() = %v, want %v", got, rows[0])
+		}
+	})
+}
+
 func TestRender_SelectedRowUsesOneStyle(t *testing.T) {
 	m := table.NewModel(tokens.DefaultTheme(), sampleColumns(), sampleRows())
 	for _, line := range strings.Split(m.Render(), "\n") {

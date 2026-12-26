@@ -54,6 +54,7 @@ type config struct {
 }
 
 // WithHeight sets the total rendered height of the table (including headers).
+// The table is shortened if this exceeds the terminal height.
 func WithHeight(h int) Option {
 	return func(c *config) {
 		c.height = h
@@ -79,10 +80,16 @@ func WithFocused(focused bool) Option {
 }
 
 // Model is an embeddable Bubble Tea v2 table model implementing tea.Model.
+//
+// Rows scroll to fit the height of the last tea.WindowSizeMsg passed to Update.
+// A parent that gives the table only part of the screen should forward a
+// message with that part's height.
 type Model struct {
 	theme        tokens.Theme
 	table        bubblestable.Model
+	height       int // height set by WithHeight, if hasHeight
 	hasHeight    bool
+	maxHeight    int // available lines, or 0 if unknown
 	headerHeight int
 	width        int
 	done         bool
@@ -116,21 +123,15 @@ func NewModel(theme tokens.Theme, cols []Column, rows []Row, opts ...Option) Mod
 		bubblestable.WithStyles(styles),
 	}
 
-	if cfg.hasHeight {
-		tableOpts = append(tableOpts, bubblestable.WithHeight(max(0, cfg.height)))
-	} else if len(clonedRows) == 0 {
-		tableOpts = append(tableOpts, bubblestable.WithHeight(0))
-	} else {
-		tableOpts = append(tableOpts, bubblestable.WithHeight(hdrHeight+min(len(clonedRows), defaultMaxVisibleRows)))
-	}
-
 	m := Model{
 		theme:        theme,
 		table:        bubblestable.New(tableOpts...),
+		height:       max(0, cfg.height),
 		hasHeight:    cfg.hasHeight,
 		headerHeight: hdrHeight,
 		width:        max(0, width),
 	}
+	m.updateHeight()
 	m.setFocused(cfg.focused)
 	return m
 }
@@ -147,6 +148,11 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.maxHeight = msg.Height
+		m.updateHeight()
+		return m, nil
+
 	case tea.InterruptMsg:
 		m.cancelled = true
 		return m, tea.Quit
@@ -239,14 +245,27 @@ func (m Model) Cancelled() bool {
 // SetRows replaces the table's rows and updates the viewport height if no explicit
 // height option was configured.
 func (m *Model) SetRows(rows []Row) {
-	cloned := cloneRows(rows)
-	m.table.SetRows(cloned)
+	m.table.SetRows(cloneRows(rows))
+	m.updateHeight()
+}
+
+// updateHeight fits the table to its rows (or the configured height) and to the
+// available lines, keeping the selected row visible.
+func (m *Model) updateHeight() {
+	rows := len(m.table.Rows())
+	height := m.height
 	if !m.hasHeight {
-		if len(cloned) == 0 {
-			m.table.SetHeight(0)
-		} else {
-			m.table.SetHeight(m.headerHeight + min(len(cloned), defaultMaxVisibleRows))
+		height = 0
+		if rows > 0 {
+			height = m.headerHeight + min(rows, defaultMaxVisibleRows)
 		}
+	}
+	if m.maxHeight > 0 {
+		height = min(height, max(m.maxHeight, m.headerHeight+1))
+	}
+	m.table.SetHeight(height)
+	if rows > 0 {
+		m.table.SetCursor(m.table.Cursor())
 	}
 }
 
@@ -395,6 +414,11 @@ type runModel struct {
 }
 
 func (r runModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if size, ok := msg.(tea.WindowSizeMsg); ok && size.Height > 0 {
+		// Leave room for the trailing line added by View.
+		size.Height = max(1, size.Height-1)
+		msg = size
+	}
 	updated, cmd := r.Model.Update(msg)
 	r.Model = updated.(Model)
 	return r, cmd
