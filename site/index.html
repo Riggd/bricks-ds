@@ -83,7 +83,7 @@
 
       <div class="grid">
         <article class="piece wide">
-          <header><span class="num">01</span><h3>Input select</h3></header>
+          <header><span class="num">01</span><h3>Input select</h3><a class="example" href="https://github.com/Riggd/bricks-ds/tree/main/pkg/components/inputselect/examples" aria-label="Runnable example: input select">Example</a></header>
           <div class="term" data-demo="select" tabindex="0" role="application" aria-label="Input select preview. Use up and down arrows, then Enter."></div>
           <p class="keys">↑ ↓ or j k to move, Enter to choose</p>
 <pre><code>sel := inputselect.New(theme, "What do you want to do?",
@@ -92,7 +92,7 @@ choice, err := sel.Run()</code></pre>
         </article>
 
         <article class="piece">
-          <header><span class="num">02</span><h3>Confirm</h3></header>
+          <header><span class="num">02</span><h3>Confirm</h3><a class="example" href="https://github.com/Riggd/bricks-ds/tree/main/pkg/components/confirm/examples" aria-label="Runnable example: confirm">Example</a></header>
           <div class="term" data-demo="confirm" tabindex="0" role="application" aria-label="Confirm preview. Use left and right arrows, then Enter, or press y or n."></div>
           <p class="keys">← → or Tab, y / n, Enter</p>
 <pre><code>c := confirm.New(theme, "Deploy changes to production?",
@@ -102,7 +102,7 @@ ok, err := c.Run()</code></pre>
         </article>
 
         <article class="piece">
-          <header><span class="num">03</span><h3>Text input</h3></header>
+          <header><span class="num">03</span><h3>Text input</h3><a class="example" href="https://github.com/Riggd/bricks-ds/tree/main/pkg/components/textinput/examples" aria-label="Runnable example: text input">Example</a></header>
           <div class="term" data-demo="text">
             <div class="primary">Enter your project name:</div>
             <label class="prompt-row"><span>&gt; </span><input type="text" maxlength="40" placeholder="my-awesome-project" aria-label="Project name" autocomplete="off" spellcheck="false"></label>
@@ -117,7 +117,7 @@ name, err := ti.Run()</code></pre>
         </article>
 
         <article class="piece">
-          <header><span class="num">04</span><h3>Spinner</h3></header>
+          <header><span class="num">04</span><h3>Spinner</h3><a class="example" href="https://github.com/Riggd/bricks-ds/tree/main/pkg/components/spinner/examples" aria-label="Runnable example: spinner">Example</a></header>
           <div class="term" data-demo="spinner" aria-label="Spinner preview"></div>
           <div class="chips" data-variants role="group" aria-label="Spinner variant">
             <button type="button" aria-pressed="true" data-variant="dots">dots</button>
@@ -131,7 +131,7 @@ defer s.Stop()</code></pre>
         </article>
 
         <article class="piece">
-          <header><span class="num">05</span><h3>Progress</h3></header>
+          <header><span class="num">05</span><h3>Progress</h3><a class="example" href="https://github.com/Riggd/bricks-ds/tree/main/pkg/components/progress/examples" aria-label="Runnable example: progress">Example</a></header>
           <div class="term" data-demo="progress" aria-label="Progress bar preview"></div>
           <p class="keys">Gradient and solid fill</p>
 <pre><code>bar := progress.New(theme,
@@ -142,7 +142,7 @@ bar.Done()</code></pre>
         </article>
 
         <article class="piece wide">
-          <header><span class="num">06</span><h3>Table</h3></header>
+          <header><span class="num">06</span><h3>Table</h3><a class="example" href="https://github.com/Riggd/bricks-ds/tree/main/pkg/components/table/examples" aria-label="Runnable example: table">Example</a></header>
           <div class="term" data-demo="table" tabindex="0" role="application" aria-label="Table preview. Use up and down arrows, then Enter."></div>
           <p class="keys">↑ ↓ to move, Enter to choose</p>
 <pre><code>cols := []table.Column{{Title: "Service", Width: 14}, {Title: "Status", Width: 10}}
@@ -151,7 +151,7 @@ row, err := table.New(theme, cols, rows).Run()</code></pre>
         </article>
 
         <article class="piece wide">
-          <header><span class="num">07</span><h3>Badge</h3></header>
+          <header><span class="num">07</span><h3>Badge</h3><a class="example" href="https://github.com/Riggd/bricks-ds/tree/main/pkg/components/badge/examples" aria-label="Runnable example: badge">Example</a></header>
           <div class="term" data-demo="badge" aria-label="Badge preview with default, primary, accent, success, warning and error variants">
             <div><span class="badge secondary">[• DEFAULT]</span><span class="badge primary">[★ PRIMARY]</span><span class="badge accent">[◆ ACCENT]</span></div>
             <div><span class="badge success">[✓ SUCCESS]</span><span class="badge warning">[! WARNING]</span><span class="badge error">[✗ ERROR]</span></div>
@@ -167,8 +167,20 @@ fmt.Fprintln(os.Stderr, b.Render())</code></pre>
     <section class="section recording" aria-labelledby="rec-title">
       <h2 class="display" id="rec-title">In a real<br>terminal</h2>
       <figure>
-        <img src="assets/demo.gif" width="734" height="372" alt="Recording of selecting an option, then a spinner running">
-        <figcaption>Recorded in a terminal: input select, then a spinner.</figcaption>
+        <picture>
+          <source media="(prefers-reduced-motion: reduce)" srcset="assets/demo-done.png" width="1100" height="560">
+          <img src="assets/demo.gif" width="760" height="400" alt="Recording of the demo program asking for a project name, environment and region, then building and uploading">
+        </picture>
+        <figcaption>The demo program: a pretend deployment that uses all seven components.</figcaption>
+      </figure>
+      <div>
+        <h3>Put them together</h3>
+        <p>Each component is a Bubble Tea model, so one program can hold several. The compose example asks where to deploy, then shows a spinner while it works.</p>
+        <p class="more"><a href="https://github.com/Riggd/bricks-ds/tree/main/examples/compose">Read the compose example</a></p>
+      </div>
+      <figure>
+        <img src="assets/compose.png" width="1100" height="320" alt="The compose example asking which environment to deploy to">
+        <figcaption>The compose example's first step.</figcaption>
       </figure>
     </section>
 
@@ -184,7 +196,7 @@ fmt.Fprintln(os.Stderr, b.Render())</code></pre>
         <li style="--d:#FFFFFF;--l:#1F2328"><b>Text</b><span class="chip d">#FFFFFF</span><span class="chip l">#1F2328</span></li>
         <li style="--d:#98C379;--l:#2E7D32"><b>Success</b><span class="chip d">#98C379</span><span class="chip l">#2E7D32</span></li>
         <li style="--d:#E5C07B;--l:#946300"><b>Warning</b><span class="chip d">#E5C07B</span><span class="chip l">#946300</span></li>
-        <li style="--d:#E1717A;--l:#CF222E"><b>Error</b><span class="chip d">#E1717A</span><span class="chip l">#CF222E</span></li>
+        <li style="--d:#EE6D77;--l:#CF222E"><b>Error</b><span class="chip d">#EE6D77</span><span class="chip l">#CF222E</span></li>
       </ul>
 <pre class="big-code"><code>// Ask the terminal for its background once, at startup.
 theme := tokens.LoadFromTerminal(false)
@@ -216,11 +228,6 @@ fmt.Println(theme.Colorize("Deployed", theme.Success))</code></pre>
           <h3>Go library</h3>
           <p>Needs Go 1.26 or later.</p>
           <div class="install-line"><code id="go-cmd">go get github.com/riggd/bricks-ds@v1.0.0</code><button type="button" class="copy" data-copy="#go-cmd">Copy</button></div>
-        </div>
-        <div>
-          <h3>CLI with npx</h3>
-          <p>Needs Node.js 18 or later.</p>
-          <div class="install-line"><code id="npx-cmd">npx @riggd/bricks-ds</code><button type="button" class="copy" data-copy="#npx-cmd">Copy</button></div>
         </div>
       </div>
       <p class="links"><a href="https://github.com/Riggd/bricks-ds">Source on GitHub</a><a href="https://pkg.go.dev/github.com/riggd/bricks-ds">API reference</a><a href="https://github.com/Riggd/bricks-ds/blob/main/CHANGELOG.md">Changelog</a></p>

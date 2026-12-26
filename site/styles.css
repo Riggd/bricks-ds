@@ -156,6 +156,7 @@ nav a:hover { border-color: var(--red); }
 .num { align-self: stretch; display: grid; place-items: center; width: 4rem; font-weight: 900; font-size: 1.4rem; background: var(--yellow); border-right: var(--rule); }
 .piece:nth-child(3n+2) .num { background: var(--red); color: #fff; }
 .piece:nth-child(3n) .num { background: var(--blue); color: #fff; }
+.example { margin-left: auto; padding-right: 1rem; font-size: .8rem; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; white-space: nowrap; }
 .piece h3 { font-size: clamp(1.6rem, 3vw, 2.4rem); font-weight: 800; text-transform: uppercase; padding: .6rem 0; }
 .keys { font-size: .9rem; font-weight: 600; padding: .6rem 1rem; border-bottom: var(--rule); }
 pre { overflow-x: auto; padding: 1rem; font-size: .82rem; line-height: 1.65; }
@@ -165,7 +166,7 @@ pre { overflow-x: auto; padding: 1rem; font-size: .82rem; line-height: 1.65; }
 .term {
   --t-bg: #16171c; --t-fg: #fff;
   --t-primary: #ac77ff; --t-secondary: #8b949e; --t-accent: #00add8; --t-text: #fff;
-  --t-success: #98c379; --t-warning: #e5c07b; --t-error: #e1717a; --t-weight: 700;
+  --t-success: #98c379; --t-warning: #e5c07b; --t-error: #ee6d77; --t-weight: 700;
   background: var(--t-bg);
   color: var(--t-fg);
   font: .9rem/1.65 var(--mono);
@@ -213,6 +214,9 @@ body[data-theme="mono"] .term {
 /* Recording */
 .recording { background: var(--blue); color: #fff; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 3rem; align-items: center; }
 .recording .display { font-size: clamp(3rem, 7vw, 6.5rem); }
+.recording h3 { font-size: clamp(1.8rem, 3vw, 2.6rem); font-weight: 800; text-transform: uppercase; line-height: 1; margin-bottom: 1rem; }
+.recording p { max-width: 42ch; }
+.more { margin-top: 1rem; font-weight: 700; }
 .recording figure { background: #16171c; border: var(--rule); box-shadow: 18px 18px 0 var(--yellow); }
 .recording img { display: block; width: 100%; height: auto; }
 .recording figcaption { background: var(--paper); color: var(--ink); border-top: var(--rule); padding: .6rem 1rem; font-size: .95rem; }
@@ -239,7 +243,7 @@ body[data-theme="mono"] .term {
 
 /* Install */
 .install { background: var(--yellow); }
-.ways { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem; margin: 3rem 0; }
+.ways { margin: 3rem 0; }
 .ways h3 { font-size: 1.8rem; font-weight: 800; text-transform: uppercase; }
 .ways p { margin-bottom: 1rem; }
 .links { display: flex; flex-wrap: wrap; gap: 1rem 2.5rem; font-weight: 700; font-size: 1.3rem; }
@@ -250,7 +254,7 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding
   .hero { grid-template-columns: minmax(0, 1fr); grid-template-areas: "title" "art" "foot"; }
   .ascii { margin-top: 0; }
   .hero-foot { margin-top: 1.5rem; }
-  .trio, .head, .grid, .recording, .ways { grid-template-columns: minmax(0, 1fr); }
+  .trio, .head, .grid, .recording { grid-template-columns: minmax(0, 1fr); }
   .trio article + article { border-left: 0; border-top: var(--rule); }
   .trio article { min-height: 0; }
   .swatches { grid-template-columns: repeat(2, minmax(0, 1fr)); }
