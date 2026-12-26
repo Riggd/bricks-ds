@@ -9,20 +9,20 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
-	"github.com/charmbracelet/x/ansi"
+	"github.com/riggd/bricks-ds/internal/tui"
+	"github.com/riggd/bricks-ds/pkg/components"
 	"github.com/riggd/bricks-ds/pkg/tokens"
-	"golang.org/x/term"
 )
 
 var (
 	// ErrNoOptions is returned by Run when the selector has no options.
 	ErrNoOptions = errors.New("no options to select from")
 	// ErrNotTerminal is returned by Run when input is not an interactive
-	// terminal, for example when stdin is piped.
-	ErrNotTerminal = errors.New("input is not a terminal")
+	// terminal, for example when stdin is piped. It is components.ErrNotTerminal.
+	ErrNotTerminal = components.ErrNotTerminal
 	// ErrCancelled is returned by Run when the user cancels selection (for example, Ctrl+C or Esc).
-	ErrCancelled = errors.New("cancelled")
+	// It is components.ErrCancelled.
+	ErrCancelled = components.ErrCancelled
 )
 
 // DoneMsg is sent by Model when the user confirms a selection.
@@ -84,17 +84,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.InterruptMsg:
 		m.cancelled = true
-		return m, send(CancelledMsg{})
+		return m, tui.Send(CancelledMsg{})
 
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "ctrl+c", "esc":
 			m.cancelled = true
-			return m, send(CancelledMsg{})
+			return m, tui.Send(CancelledMsg{})
 		case "enter":
 			if len(m.options) > 0 {
 				m.done = true
-				return m, send(DoneMsg{Index: m.selected, Value: m.options[m.selected]})
+				return m, tui.Send(DoneMsg{Index: m.selected, Value: m.options[m.selected]})
 			}
 			return m, nil
 		case "up", "k":
@@ -121,12 +121,12 @@ func (m Model) View() tea.View {
 		if m.prompt == "" {
 			return tea.NewView("")
 		}
-		return tea.NewView(styleFor(m.theme, m.theme.Primary).Render(m.wrappedPrompt()))
+		return tea.NewView(tui.StyleFor(m.theme, m.theme.Primary).Render(tui.Wrap(m.prompt, m.width)))
 	}
 
 	var b strings.Builder
 	if m.prompt != "" {
-		b.WriteString(styleFor(m.theme, m.theme.Primary).Render(m.wrappedPrompt()))
+		b.WriteString(tui.StyleFor(m.theme, m.theme.Primary).Render(tui.Wrap(m.prompt, m.width)))
 		b.WriteByte('\n')
 	}
 
@@ -142,19 +142,10 @@ func (m Model) View() tea.View {
 			b.WriteByte('\n')
 		}
 		b.WriteString(prefix)
-		b.WriteString(styleFor(m.theme, color).Render(m.options[i]))
+		b.WriteString(tui.StyleFor(m.theme, color).Render(m.options[i]))
 	}
 
 	return tea.NewView(b.String())
-}
-
-// wrappedPrompt returns the prompt broken into lines that fit the available
-// columns.
-func (m Model) wrappedPrompt() string {
-	if m.width <= 0 {
-		return m.prompt
-	}
-	return ansi.Wrap(m.prompt, m.width, "")
 }
 
 // optionLines returns the number of lines available for options, or 0 if there
@@ -165,7 +156,7 @@ func (m Model) optionLines() int {
 	}
 	lines := m.height
 	if m.prompt != "" {
-		lines -= lipgloss.Height(m.wrappedPrompt())
+		lines -= lipgloss.Height(tui.Wrap(m.prompt, m.width))
 	}
 	return max(1, lines)
 }
@@ -271,94 +262,10 @@ func (s *Selector) Run() (string, error) {
 		return "", ErrNoOptions
 	}
 
-	if f, ok := s.in.(*os.File); ok {
-		if !term.IsTerminal(int(f.Fd())) {
-			return "", ErrNotTerminal
-		}
-	}
-
-	out := s.out
-	if out == nil {
-		out = os.Stderr
-	}
-
-	model := runModel{Model: NewModel(s.theme, s.prompt, s.options)}
-	programOpts := make([]tea.ProgramOption, 0, 3+len(s.opts))
-	programOpts = append(programOpts,
-		tea.WithInput(s.in),
-		tea.WithOutput(out),
-		colorProfileOption(s.theme),
-	)
-	programOpts = append(programOpts, s.opts...)
-
-	p := tea.NewProgram(model, programOpts...)
-	finalModel, err := p.Run()
-	if errors.Is(err, tea.ErrInterrupted) {
-		return "", ErrCancelled
-	}
+	model := NewModel(s.theme, s.prompt, s.options)
+	final, err := tui.Run(model, s.theme, s.in, s.out, s.opts...)
 	if err != nil {
 		return "", err
 	}
-
-	if rm, ok := finalModel.(runModel); ok {
-		if rm.Cancelled() || !rm.Done() {
-			return "", ErrCancelled
-		}
-		return rm.Selected(), nil
-	}
-
-	return "", nil
-}
-
-// runModel wraps Model for standalone Selector.Run execution so the final
-// cursor rests on the line immediately below the last rendered option rather
-// than on the last option's line (where Bubble Tea's close-time EraseScreenBelow
-// would otherwise clear the last option).
-type runModel struct {
-	Model
-}
-
-func (r runModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if size, ok := msg.(tea.WindowSizeMsg); ok && size.Height > 0 {
-		// Leave room for the trailing line added by View.
-		size.Height = max(1, size.Height-1)
-		msg = size
-	}
-	updated, cmd := r.Model.Update(msg)
-	r.Model = updated.(Model)
-	if r.Done() || r.Cancelled() {
-		return r, tea.Quit
-	}
-	return r, cmd
-}
-
-func (r runModel) View() tea.View {
-	v := r.Model.View()
-	if v.Content != "" && !strings.HasSuffix(v.Content, "\n") {
-		v.Content += "\n"
-	}
-	return v
-}
-
-func styleFor(theme tokens.Theme, hexColor string) lipgloss.Style {
-	s := lipgloss.NewStyle()
-	if theme.IsColor && hexColor != "" {
-		s = s.Foreground(lipgloss.Color(hexColor))
-	}
-	return s
-}
-
-func colorProfileOption(theme tokens.Theme) tea.ProgramOption {
-	if !theme.IsColor {
-		return tea.WithColorProfile(colorprofile.ASCII)
-	}
-	if os.Getenv("NO_COLOR") != "" {
-		// Explicit --no-color=false override while NO_COLOR is set in env.
-		return tea.WithColorProfile(colorprofile.TrueColor)
-	}
-	return func(*tea.Program) {}
-}
-
-func send(msg tea.Msg) tea.Cmd {
-	return func() tea.Msg { return msg }
+	return final.Selected(), nil
 }

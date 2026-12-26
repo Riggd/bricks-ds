@@ -11,11 +11,9 @@ import (
 
 	bubblespinner "charm.land/bubbles/v2/spinner"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
 	"github.com/riggd/bricks-ds/internal/termcolor"
+	"github.com/riggd/bricks-ds/internal/tui"
 	"github.com/riggd/bricks-ds/pkg/tokens"
-	"golang.org/x/term"
 )
 
 // SpinnerVariant defines the visual style of the spinner.
@@ -43,7 +41,7 @@ type Model struct {
 func NewModel(theme tokens.Theme, variant SpinnerVariant, message string) Model {
 	sp := bubblespinner.New(
 		bubblespinner.WithSpinner(spinnerForVariant(variant)),
-		bubblespinner.WithStyle(styleFor(theme, theme.Accent)),
+		bubblespinner.WithStyle(tui.StyleFor(theme, theme.Accent)),
 	)
 	return Model{
 		spinner: sp,
@@ -177,9 +175,9 @@ func (s *Spinner) Start(msg string) {
 		tea.WithOutput(out),
 		tea.WithInput(nil),
 		tea.WithoutSignalHandler(),
-		colorProfileOption(s.theme),
+		tui.ColorProfileOption(s.theme),
 	}
-	onTerminal := s.forceTerminal || isTerminal(out)
+	onTerminal := s.forceTerminal || tui.IsTerminal(out)
 	if !onTerminal {
 		opts = append(opts, tea.WithoutRenderer())
 		if content := model.View().Content; content != "" {
@@ -302,31 +300,4 @@ func spinnerForVariant(variant SpinnerVariant) bubblespinner.Spinner {
 			FPS:    100 * time.Millisecond,
 		}
 	}
-}
-
-func styleFor(theme tokens.Theme, hexColor string) lipgloss.Style {
-	s := lipgloss.NewStyle()
-	if theme.IsColor && hexColor != "" {
-		s = s.Foreground(lipgloss.Color(hexColor))
-	}
-	return s
-}
-
-func colorProfileOption(theme tokens.Theme) tea.ProgramOption {
-	if !theme.IsColor {
-		return tea.WithColorProfile(colorprofile.ASCII)
-	}
-	if os.Getenv("NO_COLOR") != "" {
-		// Explicit --no-color=false override while NO_COLOR is set in env.
-		return tea.WithColorProfile(colorprofile.TrueColor)
-	}
-	return func(*tea.Program) {}
-}
-
-func isTerminal(w io.Writer) bool {
-	f, ok := w.(*os.File)
-	if !ok {
-		return false
-	}
-	return term.IsTerminal(int(f.Fd()))
 }

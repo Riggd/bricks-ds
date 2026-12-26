@@ -10,10 +10,10 @@ import (
 	bubblestable "charm.land/bubbles/v2/table"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/riggd/bricks-ds/internal/tui"
+	"github.com/riggd/bricks-ds/pkg/components"
 	"github.com/riggd/bricks-ds/pkg/tokens"
-	"golang.org/x/term"
 )
 
 const (
@@ -29,10 +29,11 @@ var (
 	// ErrNoRows is returned by Run when the table has no rows to select from.
 	ErrNoRows = errors.New("no rows to select from")
 	// ErrNotTerminal is returned by Run when input is not an interactive
-	// terminal, for example when stdin is piped.
-	ErrNotTerminal = errors.New("input is not a terminal")
+	// terminal, for example when stdin is piped. It is components.ErrNotTerminal.
+	ErrNotTerminal = components.ErrNotTerminal
 	// ErrCancelled is returned by Run when the user cancels selection (for example, Ctrl+C or Esc).
-	ErrCancelled = errors.New("cancelled")
+	// It is components.ErrCancelled.
+	ErrCancelled = components.ErrCancelled
 )
 
 // Column defines a table column's header title and display width.
@@ -167,23 +168,23 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.InterruptMsg:
 		m.cancelled = true
-		return m, send(CancelledMsg{})
+		return m, tui.Send(CancelledMsg{})
 
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "ctrl+c":
 			m.cancelled = true
-			return m, send(CancelledMsg{})
+			return m, tui.Send(CancelledMsg{})
 		case "esc":
 			if m.table.Focused() {
 				m.cancelled = true
-				return m, send(CancelledMsg{})
+				return m, tui.Send(CancelledMsg{})
 			}
 			return m, nil
 		case "enter":
 			if m.table.Focused() && len(m.table.Rows()) > 0 {
 				m.done = true
-				return m, send(DoneMsg{Index: m.table.Cursor(), Row: m.SelectedRow()})
+				return m, tui.Send(DoneMsg{Index: m.table.Cursor(), Row: m.SelectedRow()})
 			}
 			return m, nil
 		}
@@ -362,46 +363,13 @@ func (t *Table) Run() (Row, error) {
 		return nil, ErrNoRows
 	}
 
-	if f, ok := t.in.(*os.File); ok {
-		if !term.IsTerminal(int(f.Fd())) {
-			return nil, ErrNotTerminal
-		}
-	}
-
-	out := t.out
-	if out == nil {
-		out = os.Stderr
-	}
-
 	model := NewModel(t.theme, t.cols, t.rows, t.opts...)
 	model.Focus()
-
-	rm := runModel{Model: model}
-	programOpts := make([]tea.ProgramOption, 0, 3+len(t.programOpts))
-	programOpts = append(programOpts,
-		tea.WithInput(t.in),
-		tea.WithOutput(out),
-		colorProfileOption(t.theme),
-	)
-	programOpts = append(programOpts, t.programOpts...)
-
-	p := tea.NewProgram(rm, programOpts...)
-	finalModel, err := p.Run()
-	if errors.Is(err, tea.ErrInterrupted) {
-		return nil, ErrCancelled
-	}
+	final, err := tui.Run(model, t.theme, t.in, t.out, t.programOpts...)
 	if err != nil {
 		return nil, err
 	}
-
-	if finalRM, ok := finalModel.(runModel); ok {
-		if finalRM.Cancelled() || !finalRM.Done() {
-			return nil, ErrCancelled
-		}
-		return finalRM.SelectedRow(), nil
-	}
-
-	return nil, nil
+	return final.SelectedRow(), nil
 }
 
 // SetRows replaces the rows used by subsequent Render or Run calls.
@@ -417,34 +385,6 @@ func (t *Table) Rows() []Row {
 // Columns returns a defensive copy of the table's columns.
 func (t *Table) Columns() []Column {
 	return slices.Clone(t.cols)
-}
-
-// runModel wraps Model for standalone Table.Run execution so the final cursor
-// rests below the last rendered row rather than on it.
-type runModel struct {
-	Model
-}
-
-func (r runModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	if size, ok := msg.(tea.WindowSizeMsg); ok && size.Height > 0 {
-		// Leave room for the trailing line added by View.
-		size.Height = max(1, size.Height-1)
-		msg = size
-	}
-	updated, cmd := r.Model.Update(msg)
-	r.Model = updated.(Model)
-	if r.Done() || r.Cancelled() {
-		return r, tea.Quit
-	}
-	return r, cmd
-}
-
-func (r runModel) View() tea.View {
-	v := r.Model.View()
-	if v.Content != "" && !strings.HasSuffix(v.Content, "\n") {
-		v.Content += "\n"
-	}
-	return v
 }
 
 func stylesForTheme(theme tokens.Theme) bubblestable.Styles {
@@ -519,19 +459,4 @@ func cloneRows(rows []Row) []Row {
 		cloned[i] = slices.Clone(r)
 	}
 	return cloned
-}
-
-func colorProfileOption(theme tokens.Theme) tea.ProgramOption {
-	if !theme.IsColor {
-		return tea.WithColorProfile(colorprofile.ASCII)
-	}
-	if os.Getenv("NO_COLOR") != "" {
-		// Explicit --no-color=false override while NO_COLOR is set in env.
-		return tea.WithColorProfile(colorprofile.TrueColor)
-	}
-	return func(*tea.Program) {}
-}
-
-func send(msg tea.Msg) tea.Cmd {
-	return func() tea.Msg { return msg }
 }

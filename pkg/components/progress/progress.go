@@ -1,7 +1,6 @@
 package progress
 
 import (
-	"image/color"
 	"io"
 	"math"
 	"os"
@@ -12,8 +11,8 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/riggd/bricks-ds/internal/ansi"
 	"github.com/riggd/bricks-ds/internal/termcolor"
+	"github.com/riggd/bricks-ds/internal/tui"
 	"github.com/riggd/bricks-ds/pkg/tokens"
-	"golang.org/x/term"
 )
 
 type config struct {
@@ -155,8 +154,8 @@ func NewModel(theme tokens.Theme, opts ...Option) Model {
 		} else {
 			bp.FullColor = lipgloss.NoColor{}
 		}
-		bp.EmptyColor = colorFor(theme, theme.Secondary)
-		bp.PercentageStyle = styleFor(theme, theme.Secondary)
+		bp.EmptyColor = tui.ColorFor(theme, theme.Secondary)
+		bp.PercentageStyle = tui.StyleFor(theme, theme.Secondary)
 	} else {
 		// Explicitly override bubbles/v2/progress default colors so monochrome /
 		// NO_COLOR mode emits zero ANSI escape sequences.
@@ -248,7 +247,7 @@ func (m Model) renderWithLabel(bar string) string {
 	if m.label == "" {
 		return bar
 	}
-	styledLabel := styleFor(m.theme, m.theme.Text).Render(m.label)
+	styledLabel := tui.StyleFor(m.theme, m.theme.Text).Render(m.label)
 	if bar == "" {
 		return styledLabel
 	}
@@ -301,7 +300,7 @@ func (b *Bar) Set(percent float64) {
 		b.colors = termcolor.NewWriter(out)
 	}
 	rendered := b.model.ViewAs(p)
-	if isTerminal(out) {
+	if tui.IsTerminal(out) {
 		_, _ = io.WriteString(b.colors, "\r"+ansi.ClearLine+rendered)
 	} else {
 		_, _ = io.WriteString(b.colors, rendered+"\n")
@@ -320,7 +319,7 @@ func (b *Bar) Done() {
 	b.done = true
 
 	out := b.outputLocked()
-	if isTerminal(out) {
+	if tui.IsTerminal(out) {
 		_, _ = io.WriteString(out, "\n")
 	}
 }
@@ -365,27 +364,4 @@ func clampPercent(percent float64) float64 {
 		return 0
 	}
 	return math.Max(0, math.Min(1, percent))
-}
-
-func styleFor(theme tokens.Theme, hexColor string) lipgloss.Style {
-	s := lipgloss.NewStyle()
-	if theme.IsColor && hexColor != "" {
-		s = s.Foreground(lipgloss.Color(hexColor))
-	}
-	return s
-}
-
-func colorFor(theme tokens.Theme, hexColor string) color.Color {
-	if !theme.IsColor || hexColor == "" {
-		return lipgloss.NoColor{}
-	}
-	return lipgloss.Color(hexColor)
-}
-
-func isTerminal(w io.Writer) bool {
-	f, ok := w.(*os.File)
-	if !ok {
-		return false
-	}
-	return term.IsTerminal(int(f.Fd()))
 }

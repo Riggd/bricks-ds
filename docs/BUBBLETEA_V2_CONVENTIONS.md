@@ -103,6 +103,8 @@ Example synthetic key messages in tests:
 
 ### 3.1 Style Construction Rule
 
+> The helpers in this section, and the standalone runner described in section 5, are implemented in `internal/tui` (`StyleFor`, `ColorFor`, `ColorProfileOption`, `Wrap`, `Send`, `Run`). Use them instead of copying the snippets.
+
 `lipgloss.Style.Render(...)` in `charm.land/lipgloss/v2` embeds ANSI color escape sequences whenever `.Foreground(...)` or `.Background(...)` is set to a color (other than `lipgloss.NoColor{}`).
 
 Therefore, components **must** gate color styling on `theme.IsColor` so that:
@@ -197,19 +199,15 @@ if f, ok := s.in.(*os.File); ok {
    - A `Model` must never return `tea.Quit`: it would close the whole program when embedded. The standalone wrapper's `runModel` returns `tea.Quit` once the model is done or cancelled.
    - Note: `tea.Quit` cleanly restores terminal state and cursor visibility on exit.
 2. **In standalone `Run()`:**
-   - Check both `errors.Is(err, tea.ErrInterrupted)` and `finalModel.Cancelled()`:
+   - Validate the component's own preconditions (such as `ErrNoOptions`), then call `tui.Run`. It checks that input is a terminal, quits once the model is done or cancelled, and returns `components.ErrNotTerminal` or `components.ErrCancelled`:
      ```go
-     finalModel, err := p.Run()
-     if errors.Is(err, tea.ErrInterrupted) {
-         return "", ErrCancelled
-     }
+     final, err := tui.Run(NewModel(s.theme, s.prompt, s.options), s.theme, s.in, s.out, s.opts...)
      if err != nil {
          return "", err
      }
-     if m, ok := finalModel.(Model); ok && m.Cancelled() {
-         return "", ErrCancelled
-     }
+     return final.Selected(), nil
      ```
+   - Define the package's `ErrCancelled` and `ErrNotTerminal` as aliases of the errors in `pkg/components`, so that callers can check any component with `errors.Is(err, components.ErrCancelled)`.
 3. **In CLI entrypoints (`cmd/`, `examples/`):**
    - When `errors.Is(err, ErrCancelled)` or `errors.Is(err, tea.ErrInterrupted)`, exit with status code `130` (`os.Exit(130)`).
    - **Signal handler caution:** Bubble Tea's `Program.Run()` installs its own `SIGINT` handler (unless `tea.WithoutSignalHandler()` / `tea.WithoutSignals()` is passed) and restores raw mode/cursor before returning `tea.ErrInterrupted`. Do not call `os.Exit(130)` asynchronously from a separate `signal.Notify` goroutine while a `tea.Program` is active, as that races with Bubble Tea's terminal restoration. Let `Program.Run()` finish restoring the terminal and return `tea.ErrInterrupted` / `ErrCancelled`, then exit `130`.

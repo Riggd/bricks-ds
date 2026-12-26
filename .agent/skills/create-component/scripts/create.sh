@@ -36,19 +36,23 @@ cat > "${BASE_DIR}/${PKG_NAME}.go" <<EOF
 package ${PKG_NAME}
 
 import (
-	"errors"
 	"io"
 	"os"
-	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
+	"github.com/riggd/bricks-ds/internal/tui"
+	"github.com/riggd/bricks-ds/pkg/components"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 
-// ErrCancelled is returned when the user cancels interaction (e.g. via Ctrl+C).
-var ErrCancelled = errors.New("${PKG_NAME} cancelled")
+var (
+	// ErrNotTerminal is returned by Run when input is not an interactive
+	// terminal, for example when stdin is piped. It is components.ErrNotTerminal.
+	ErrNotTerminal = components.ErrNotTerminal
+	// ErrCancelled is returned by Run when the user cancels interaction (e.g. via Ctrl+C).
+	// It is components.ErrCancelled.
+	ErrCancelled = components.ErrCancelled
+)
 
 // ${STRUCT_NAME}Variant defines the visual style of the ${PKG_NAME} component.
 type ${STRUCT_NAME}Variant string
@@ -102,15 +106,15 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.InterruptMsg:
 		m.cancelled = true
-		return m, send(CancelledMsg{})
+		return m, tui.Send(CancelledMsg{})
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "ctrl+c":
 			m.cancelled = true
-			return m, send(CancelledMsg{})
+			return m, tui.Send(CancelledMsg{})
 		case "enter", "q":
 			m.done = true
-			return m, send(DoneMsg{})
+			return m, tui.Send(DoneMsg{})
 		}
 	}
 	return m, nil
@@ -118,11 +122,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // View implements tea.Model.
 func (m Model) View() tea.View {
-	style := lipgloss.NewStyle()
-	if m.theme.IsColor && m.theme.Primary != "" {
-		style = style.Foreground(lipgloss.Color(m.theme.Primary))
-	}
-	return tea.NewView(style.Render(m.label))
+	return tea.NewView(tui.StyleFor(m.theme, m.theme.Primary).Render(m.label))
 }
 
 // Done reports whether the model completed normally.
@@ -187,66 +187,11 @@ func (c *${STRUCT_NAME}) Render() string {
 }
 
 // Run executes the ${PKG_NAME} component as a standalone Bubble Tea v2 program.
+// It returns ErrNotTerminal or ErrCancelled when it cannot be completed.
 func (c *${STRUCT_NAME}) Run() error {
-	programOpts := append([]tea.ProgramOption{
-		tea.WithInput(c.in),
-		tea.WithOutput(c.out),
-		colorProfileOption(c.model.theme),
-	}, c.programOpts...)
-	p := tea.NewProgram(runModel{Model: c.model}, programOpts...)
-
-	finalModel, err := p.Run()
-	if errors.Is(err, tea.ErrInterrupted) {
-		return ErrCancelled
-	}
-	if err != nil {
-		return err
-	}
-	if rm, ok := finalModel.(runModel); ok {
-		c.model = rm.Model
-		if rm.Cancelled() || !rm.Done() {
-			return ErrCancelled
-		}
-	}
-	return nil
-}
-
-// runModel wraps Model for standalone Run execution. It quits once the user
-// finishes, and ends the view with a newline because Bubble Tea clears the last
-// line on exit.
-type runModel struct {
-	Model
-}
-
-func (r runModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	updated, cmd := r.Model.Update(msg)
-	r.Model = updated.(Model)
-	if r.Done() || r.Cancelled() {
-		return r, tea.Quit
-	}
-	return r, cmd
-}
-
-func (r runModel) View() tea.View {
-	v := r.Model.View()
-	if v.Content != "" && !strings.HasSuffix(v.Content, "\\n") {
-		v.Content += "\\n"
-	}
-	return v
-}
-
-func send(msg tea.Msg) tea.Cmd {
-	return func() tea.Msg { return msg }
-}
-
-func colorProfileOption(theme tokens.Theme) tea.ProgramOption {
-	if !theme.IsColor {
-		return tea.WithColorProfile(colorprofile.ASCII)
-	}
-	if os.Getenv("NO_COLOR") != "" {
-		return tea.WithColorProfile(colorprofile.TrueColor)
-	}
-	return func(*tea.Program) {}
+	final, err := tui.Run(c.model, c.model.theme, c.in, c.out, c.programOpts...)
+	c.model = final
+	return err
 }
 EOF
 

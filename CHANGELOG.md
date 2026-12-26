@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `badge`: Semantic status badge (`default`, `primary`, `accent`, `success`, `warning`, `error`) with optional prefix and compact/padded layout.
 - Consistent `Prompt()` accessors on `confirm.Confirm` and `input_select.Selector`, and thread-safe `Message()` accessor on `spinner.Spinner`.
 - GoReleaser GitHub Actions release workflow (`.github/workflows/release.yml`) for `v*` tags.
+- `components.ErrCancelled` and `components.ErrNotTerminal` in the new `pkg/components` package. The errors of each component package are now the same values, so one `errors.Is` check covers all of them.
 - `testutil.AssertMsg` for checking the message sent by a command.
 - `spinner.WithoutSignalHandler()` option for programs that stop the spinner from their own signal handler.
 - `CHANGELOG.md` and `CONTRIBUTING.md` ahead of `v1.0.0`.

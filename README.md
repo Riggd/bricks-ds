@@ -39,6 +39,14 @@ The token system ensures visual consistency across the application.
 *   **Table** (`table`): Static table rendering and interactive row selection with theme-aware styling.
 *   **Badge** (`badge`): Semantic status badge (`default`, `primary`, `accent`, `success`, `warning`, `error`) with optional prefix and compact mode.
 
+All interactive components return the same errors, defined in `pkg/components`, when the user cancels or input is not a terminal:
+
+```go
+if errors.Is(err, components.ErrCancelled) {
+    os.Exit(130)
+}
+```
+
 ### 3. Output Manager (`pkg/output`)
 The `Manager` handles printing to the terminal.
 *   `PrintUI(msg string)`: Prints formatted UI messages to `stderr`. Colors are reduced to what the terminal supports and removed when `stderr` is piped (set `CLICOLOR_FORCE=1` to keep them). Use it to print `Render()` and `Colorize()` results.
