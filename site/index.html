@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bricks-DS: a design system for terminal UIs in Go</title>
+  <meta name="description" content="Reusable Bubble Tea v2 components and token-based theming for Go command-line apps.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/fonts/jost-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+  <script src="hero.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="bar">
+    <a class="mark" href="#top" aria-label="Bricks-DS home">
+      <span class="mark-shapes" aria-hidden="true"><i class="s-circle"></i><i class="s-square"></i><i class="s-triangle"></i></span>
+      bricks-ds
+    </a>
+    <nav aria-label="Main">
+      <a href="#components">Components</a>
+      <a href="#tokens">Tokens</a>
+      <a href="#install">Install</a>
+      <a class="nav-gh" href="https://github.com/Riggd/bricks-ds">GitHub</a>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <h1>
+        <span class="line">Build</span>
+        <span class="line outline">terminals</span>
+        <span class="line">in bricks<b class="dot" aria-hidden="true"></b></span>
+      </h1>
+
+      <figure class="ascii">
+        <pre id="hero-art" role="img" aria-label="Animated text art: colored bricks fall and stack into the letters DS, a wall and a pyramid"></pre>
+        <button type="button" id="hero-pause" aria-label="Pause animation" title="Pause animation"></button>
+      </figure>
+
+      <div class="hero-foot">
+        <p class="lede">A design system for terminal interfaces, written in Go. Seven components and one set of color tokens, built on Bubble Tea v2 and Lip Gloss v2.</p>
+        <div class="install-line">
+          <code id="hero-cmd">go get github.com/riggd/bricks-ds@v1.0.0</code>
+          <button type="button" class="copy" data-copy="#hero-cmd">Copy</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="trio" aria-label="The three packages">
+      <article class="t-yellow">
+        <span class="shape s-triangle" aria-hidden="true"></span>
+        <h2>Tokens</h2>
+        <p><code>pkg/tokens</code> holds seven semantic colors, with dark, light and monochrome themes.</p>
+      </article>
+      <article class="t-red">
+        <span class="shape s-square" aria-hidden="true"></span>
+        <h2>Parts</h2>
+        <p><code>pkg/components</code> gives you prompts, progress and status, ready to run or embed.</p>
+      </article>
+      <article class="t-blue">
+        <span class="shape s-circle" aria-hidden="true"></span>
+        <h2>Output</h2>
+        <p><code>pkg/output</code> sends UI to stderr and data to stdout, so pipes stay clean.</p>
+      </article>
+    </section>
+
+    <section class="section" id="components">
+      <div class="head">
+        <h2 class="display">Seven<br>pieces</h2>
+        <div>
+          <p>Try them here. These are browser previews of each component. Click a window, then use the keys shown under it.</p>
+          <fieldset class="themes">
+            <legend>Preview theme</legend>
+            <label><input type="radio" name="theme" value="dark" checked><span>Dark</span></label>
+            <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+            <label><input type="radio" name="theme" value="mono"><span>NO_COLOR</span></label>
+          </fieldset>
+        </div>
+      </div>
+
+      <div class="grid">
+        <article class="piece wide">
+          <header><span class="num">01</span><h3>Input select</h3><a class="example" href="https://github.com/Riggd/bricks-ds/tree/main/pkg/components/inputselect/examples" aria-label="Runnable example: input select">Example</a></header>
+          <div class="term" data-demo="select" tabindex="0" role="application" aria-label="Input select preview. Use up and down arrows, then Enter."></div>
+          <p class="keys">↑ ↓ or j k to move, Enter to choose</p>
+<pre><code>sel := inputselect.New(theme, "What do you want to do?",
+    []string{"Run tests", "Build artifacts", "Deploy to production"})
+choice, err := sel.Run()</code></pre>
+        </article>
+
+        <article class="piece">
+          <header><span class="num">02</span><h3>Confirm</h3><a class="example" href="https://github.com/Riggd/bricks-ds/tree/main/pkg/components/confirm/examples" aria-label="Runnable example: confirm">Example</a></header>
+          <div class="term" data-demo="confirm" tabindex="0" role="application" aria-label="Confirm preview. Use left and right arrows, then Enter, or press y or n."></div>
+          <p class="keys">← → or Tab, y / n, Enter</p>
+<pre><code>c := confirm.New(theme, "Deploy changes to production?",
+    confirm.WithAffirmative("Deploy"),
+    confirm.WithNegative("Abort"))
+ok, err := c.Run()</code></pre>
+        </article>
+
+        <article class="piece">
+          <header><span class="num">03</span><h3>Text input</h3><a class="example" href="https://github.com/Riggd/bricks-ds/tree/main/pkg/components/textinput/examples" aria-label="Runnable example: text input">Example</a></header>
+          <div class="term" data-demo="text">
+            <div class="primary">Enter your project name:</div>
+            <label class="prompt-row"><span>&gt; </span><input type="text" maxlength="40" placeholder="my-awesome-project" aria-label="Project name" autocomplete="off" spellcheck="false"></label>
+            <div class="error" data-error aria-live="polite"></div>
+            <div data-result aria-live="polite"></div>
+          </div>
+          <p class="keys">Type, then Enter. Try it empty.</p>
+<pre><code>ti := textinput.New(theme, "Enter your project name:",
+    textinput.WithPlaceholder("my-awesome-project"),
+    textinput.WithCharLimit(40))
+name, err := ti.Run()</code></pre>
+        </article>
+
+        <article class="piece">
+          <header><span class="num">04</span><h3>Spinner</h3><a class="example" href="https://github.com/Riggd/bricks-ds/tree/main/pkg/components/spinner/examples" aria-label="Runnable example: spinner">Example</a></header>
+          <div class="term" data-demo="spinner" aria-label="Spinner preview"></div>
+          <div class="chips" data-variants role="group" aria-label="Spinner variant">
+            <button type="button" aria-pressed="true" data-variant="dots">dots</button>
+            <button type="button" aria-pressed="false" data-variant="line">line</button>
+            <button type="button" aria-pressed="false" data-variant="minidots">minidots</button>
+            <button type="button" aria-pressed="false" data-variant="pulse">pulse</button>
+          </div>
+<pre><code>s := spinner.New(theme, spinner.VariantDots)
+s.Start("Building artifacts...")
+defer s.Stop()</code></pre>
+        </article>
+
+        <article class="piece">
+          <header><span class="num">05</span><h3>Progress</h3><a class="example" href="https://github.com/Riggd/bricks-ds/tree/main/pkg/components/progress/examples" aria-label="Runnable example: progress">Example</a></header>
+          <div class="term" data-demo="progress" aria-label="Progress bar preview"></div>
+          <p class="keys">Gradient and solid fill</p>
+<pre><code>bar := progress.New(theme,
+    progress.WithWidth(40),
+    progress.WithLabel("Syncing assets"))
+bar.Set(0.6)
+bar.Done()</code></pre>
+        </article>
+
+        <article class="piece wide">
+          <header><span class="num">06</span><h3>Table</h3><a class="example" href="https://github.com/Riggd/bricks-ds/tree/main/pkg/components/table/examples" aria-label="Runnable example: table">Example</a></header>
+          <div class="term" data-demo="table" tabindex="0" role="application" aria-label="Table preview. Use up and down arrows, then Enter."></div>
+          <p class="keys">↑ ↓ to move, Enter to choose</p>
+<pre><code>cols := []table.Column{{Title: "Service", Width: 14}, {Title: "Status", Width: 10}}
+rows := []table.Row{{"api-gateway", "healthy"}, {"auth-worker", "degraded"}}
+row, err := table.New(theme, cols, rows).Run()</code></pre>
+        </article>
+
+        <article class="piece wide">
+          <header><span class="num">07</span><h3>Badge</h3><a class="example" href="https://github.com/Riggd/bricks-ds/tree/main/pkg/components/badge/examples" aria-label="Runnable example: badge">Example</a></header>
+          <div class="term" data-demo="badge" aria-label="Badge preview with default, primary, accent, success, warning and error variants">
+            <div><span class="badge secondary">[• DEFAULT]</span><span class="badge primary">[★ PRIMARY]</span><span class="badge accent">[◆ ACCENT]</span></div>
+            <div><span class="badge success">[✓ SUCCESS]</span><span class="badge warning">[! WARNING]</span><span class="badge error">[✗ ERROR]</span></div>
+          </div>
+          <p class="keys">Six semantic variants</p>
+<pre><code>b := badge.New(theme, "SUCCESS", badge.VariantSuccess,
+    badge.WithPrefix("✓"))
+fmt.Fprintln(os.Stderr, b.Render())</code></pre>
+        </article>
+      </div>
+    </section>
+
+    <section class="section recording" aria-labelledby="rec-title">
+      <h2 class="display" id="rec-title">In a real<br>terminal</h2>
+      <figure>
+        <picture>
+          <source media="(prefers-reduced-motion: reduce)" srcset="assets/demo-done.png" width="1100" height="560">
+          <img src="assets/demo.gif" width="760" height="400" alt="Recording of the demo program asking for a project name, environment and region, then building and uploading">
+        </picture>
+        <figcaption>The demo program: a pretend deployment that uses all seven components.</figcaption>
+      </figure>
+      <div>
+        <h3>Put them together</h3>
+        <p>Each component is a Bubble Tea model, so one program can hold several. The compose example asks where to deploy, then shows a spinner while it works.</p>
+        <p class="more"><a href="https://github.com/Riggd/bricks-ds/tree/main/examples/compose">Read the compose example</a></p>
+      </div>
+      <figure>
+        <img src="assets/compose.png" width="1100" height="320" alt="The compose example asking which environment to deploy to">
+        <figcaption>The compose example's first step.</figcaption>
+      </figure>
+    </section>
+
+    <section class="section tokens" id="tokens">
+      <div class="head">
+        <h2 class="display">Color<br>with a job</h2>
+        <p>Components ask for a role, never a hex value. Dark and light values reach at least 4.5:1 contrast on common terminal backgrounds. <code>NO_COLOR</code> turns every one of them off.</p>
+      </div>
+      <ul class="swatches">
+        <li style="--d:#AC77FF;--l:#007799"><b>Primary</b><span class="chip d">#AC77FF</span><span class="chip l">#007799</span></li>
+        <li style="--d:#8B949E;--l:#5F5F5F"><b>Secondary</b><span class="chip d">#8B949E</span><span class="chip l">#5F5F5F</span></li>
+        <li style="--d:#00ADD8;--l:#4D00BF"><b>Accent</b><span class="chip d">#00ADD8</span><span class="chip l">#4D00BF</span></li>
+        <li style="--d:#FFFFFF;--l:#1F2328"><b>Text</b><span class="chip d">#FFFFFF</span><span class="chip l">#1F2328</span></li>
+        <li style="--d:#98C379;--l:#2E7D32"><b>Success</b><span class="chip d">#98C379</span><span class="chip l">#2E7D32</span></li>
+        <li style="--d:#E5C07B;--l:#946300"><b>Warning</b><span class="chip d">#E5C07B</span><span class="chip l">#946300</span></li>
+        <li style="--d:#EE6D77;--l:#CF222E"><b>Error</b><span class="chip d">#EE6D77</span><span class="chip l">#CF222E</span></li>
+      </ul>
+<pre class="big-code"><code>// Ask the terminal for its background once, at startup.
+theme := tokens.LoadFromTerminal(false)
+
+fmt.Println(theme.Colorize("Deployed", theme.Success))</code></pre>
+    </section>
+
+    <section class="section streams" aria-labelledby="streams-title">
+      <h2 class="display" id="streams-title">Pipes<br>stay clean</h2>
+      <div class="lanes">
+        <div class="lane lane-ui">
+          <h3>stderr</h3>
+          <p>Prompts, spinners, progress and logs. Your user reads this.</p>
+          <code>mgr.PrintUI("Choose a target")</code>
+        </div>
+        <div class="lane lane-data">
+          <h3>stdout</h3>
+          <p>Only the result. Your next command reads this.</p>
+          <code>mgr.PrintData(result)</code>
+        </div>
+      </div>
+      <p class="after">Press Ctrl+C in a prompt and you get <code>ErrCancelled</code>. Exit with <code>130</code>, as a shell expects.</p>
+    </section>
+
+    <section class="section install" id="install">
+      <h2 class="display">Start<br>stacking</h2>
+      <div class="ways">
+        <div>
+          <h3>Go library</h3>
+          <p>Needs Go 1.26 or later.</p>
+          <div class="install-line"><code id="go-cmd">go get github.com/riggd/bricks-ds@v1.0.0</code><button type="button" class="copy" data-copy="#go-cmd">Copy</button></div>
+        </div>
+      </div>
+      <p class="links"><a href="https://github.com/Riggd/bricks-ds">Source on GitHub</a><a href="https://pkg.go.dev/github.com/riggd/bricks-ds">API reference</a><a href="https://github.com/Riggd/bricks-ds/blob/main/CHANGELOG.md">Changelog</a></p>
+    </section>
+  </main>
+
+  <footer>
+    <span class="mark-shapes" aria-hidden="true"><i class="s-circle"></i><i class="s-square"></i><i class="s-triangle"></i></span>
+    <p>Bricks-DS is MIT licensed. © 2026 Derek Onay.</p>
+  </footer>
+</body>
+</html>
