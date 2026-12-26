@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `badge`: Semantic status badge (`default`, `primary`, `accent`, `success`, `warning`, `error`) with optional prefix and compact/padded layout.
 - Consistent `Prompt()` accessors on `confirm.Confirm` and `inputselect.Selector`, and thread-safe `Message()` accessor on `spinner.Spinner`.
 - GoReleaser GitHub Actions release workflow (`.github/workflows/release.yml`) for `v*` tags.
+- `tokens.LoadFromTerminal` and `tokens.QueryMode` detect dark and light terminals by asking for the background color. `bricks-ds --mode auto` uses this too. Not supported on Windows.
 - `bricks-ds --version`.
 - npm installer: support for HTTPS proxies through npm's `https-proxy` and `noproxy` settings or `HTTPS_PROXY` and `NO_PROXY`.
 - `inputselect.WithSelected()` option to preselect an option.
@@ -32,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `output.Manager.PrintData` returns an error if the data cannot be written.
 - Prepared public APIs across `pkg/tokens`, `pkg/components/*`, and `pkg/output` for `v1.0.0` stability and removed the alpha status notice from `README.md`.
 - `table`: interactive tables are two columns wider to fit the selection marker, and static `Table.Render()` output no longer styles the first row as selected.
+- Dark `Primary` and `Error` and light `Warning` are slightly adjusted, so that all colors reach a contrast of 4.5:1 on common dark and light backgrounds.
 - `inputselect`: options are no longer separated by blank lines.
 
 ### Fixed

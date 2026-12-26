@@ -12,7 +12,7 @@ import (
 
 func main() {
 	// Initialize theme
-	theme := tokens.Load(false)
+	theme := tokens.LoadFromTerminal(false)
 	mgr := output.NewManager()
 
 	// Define options

@@ -324,7 +324,7 @@ import (
 )
 
 func main() {
-	theme := tokens.Load(false)
+	theme := tokens.LoadFromTerminal(false)
 	c := ${PKG_NAME}.New(theme, ${PKG_NAME}.VariantDefault)
 
 	if err := c.Run(); err != nil {

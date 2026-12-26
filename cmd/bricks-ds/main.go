@@ -34,12 +34,17 @@ func resolveTheme(noColor bool, noColorChanged bool, modeFlag string) (tokens.Th
 	if err != nil {
 		return tokens.Theme{}, err
 	}
-	resolved := tokens.ResolveMode(mode)
 	if noColorChanged && !noColor {
 		// An explicit --no-color=false overrides NO_COLOR.
-		return tokens.ThemeForMode(resolved), nil
+		if mode == tokens.ModeAuto {
+			mode = tokens.QueryMode()
+		}
+		return tokens.ThemeForMode(mode), nil
 	}
-	return tokens.LoadForMode(noColor, resolved), nil
+	if mode == tokens.ModeAuto {
+		return tokens.LoadFromTerminal(noColor), nil
+	}
+	return tokens.LoadForMode(noColor, mode), nil
 }
 
 func newRootCmd() *cobra.Command {

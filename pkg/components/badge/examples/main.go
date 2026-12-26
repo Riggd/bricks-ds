@@ -10,7 +10,7 @@ import (
 )
 
 func main() {
-	theme := tokens.Load(false)
+	theme := tokens.LoadFromTerminal(false)
 	mgr := output.NewManager()
 
 	variants := []struct {

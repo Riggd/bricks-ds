@@ -62,7 +62,7 @@ func (m demoModel) View() tea.View {
 }
 
 func main() {
-	theme := tokens.Load(false)
+	theme := tokens.LoadFromTerminal(false)
 
 	fmt.Fprintln(os.Stderr, "Progress Bar Showcase")
 	fmt.Fprintln(os.Stderr, "---------------------")

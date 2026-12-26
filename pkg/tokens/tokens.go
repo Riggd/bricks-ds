@@ -42,15 +42,16 @@ type Theme struct {
 	IsColor   bool
 }
 
-// Standard adaptive colors (tuned for >= 4.5:1 WCAG AA contrast).
+// Standard adaptive colors. They have a contrast of at least 4.5:1 (WCAG AA) on
+// common backgrounds: dark ones up to #282C34 and light ones down to #EFF1F5.
 var (
-	ColorPrimary   = AdaptiveColor{Dark: "#A166FF", Light: "#007799"}
+	ColorPrimary   = AdaptiveColor{Dark: "#AC77FF", Light: "#007799"}
 	ColorSecondary = AdaptiveColor{Dark: "#8B949E", Light: "#5F5F5F"}
 	ColorAccent    = AdaptiveColor{Dark: "#00ADD8", Light: "#4D00BF"}
 	ColorText      = AdaptiveColor{Dark: "#FFFFFF", Light: "#1F2328"}
 	ColorSuccess   = AdaptiveColor{Dark: "#98C379", Light: "#2E7D32"}
-	ColorWarning   = AdaptiveColor{Dark: "#E5C07B", Light: "#9A6700"}
-	ColorError     = AdaptiveColor{Dark: "#E06C75", Light: "#CF222E"}
+	ColorWarning   = AdaptiveColor{Dark: "#E5C07B", Light: "#946300"}
+	ColorError     = AdaptiveColor{Dark: "#E1717A", Light: "#CF222E"}
 )
 
 // ThemeForMode resolves the standard adaptive palette for the given mode.
@@ -105,8 +106,21 @@ func LoadForMode(noColor bool, mode Mode) Theme {
 // variable is set to a non-empty value (https://no-color.org). Otherwise it
 // auto-detects the terminal mode (defaulting to ModeDark). To force color
 // regardless of NO_COLOR, call DefaultTheme or ThemeForMode directly.
+//
+// It only reads environment variables, which few terminals set. Use
+// LoadFromTerminal to also ask the terminal.
 func Load(noColor bool) Theme {
 	return LoadForMode(noColor, ModeAuto)
+}
+
+// LoadFromTerminal is like Load, but detects the terminal mode with QueryMode.
+// Call it once at startup, before starting a Bubble Tea program or reading from
+// stdin. The terminal is not queried when color is off.
+func LoadFromTerminal(noColor bool) Theme {
+	if noColor || os.Getenv("NO_COLOR") != "" {
+		return MonochromeTheme()
+	}
+	return ThemeForMode(QueryMode())
 }
 
 // hexToRGB converts a "#RRGGBB" or "#RGB" string to r, g, b components. It

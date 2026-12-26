@@ -29,6 +29,7 @@ The token system ensures visual consistency across the application.
 *   **Themes**: Supports adaptive `dark` and `light` color themes as well as a monochrome theme.
 *   **Colors**: Defines semantic colors like `Primary`, `Secondary`, `Accent`, `Text`, `Success`, `Warning`, and `Error`.
 *   **Dynamic Loading**: The `Load(noColor bool)` function automatically loads the monochrome theme when `noColor` is true or the [`NO_COLOR`](https://no-color.org) environment variable is set, and otherwise auto-detects `dark`/`light` mode from `COLORFGBG` (defaulting to `dark`).
+*   **Terminal Detection**: `LoadFromTerminal(noColor bool)` also asks the terminal for its background color when `COLORFGBG` is not set, which most terminals leave out. Call it once at startup, before reading input or starting a Bubble Tea program. A terminal that does not answer delays it by up to 2 seconds. Windows terminals are not asked.
 
 ### 2. UI Components (`pkg/components`)
 *   **Input Select** (`inputselect`): Interactive option list with keyboard navigation (`ErrNoOptions`, `ErrNotTerminal`, `ErrCancelled`).
@@ -84,7 +85,7 @@ import (
 
 func main() {
     // 1. Load Theme
-    theme := tokens.Load(false) // false for colored output
+    theme := tokens.LoadFromTerminal(false) // false for colored output
 
     // 2. Initialize Output Manager
     mgr := output.NewManager()

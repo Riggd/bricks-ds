@@ -36,7 +36,7 @@ Examples:
      - Standalone wrapper (`New(...)` / `Run()`) that defaults output to `os.Stderr` (`tea.WithOutput(c.out)`).
    - `<package_name>_test.go`: Unit tests covering `New`/`NewModel`, `Init`/`Update`/`View`, `ctrl+c` cancellation, monochrome no-ANSI verification, and `tea.Program` execution via `pkg/testutil`.
    - `export_test.go`: Test-only hooks such as `SetProgramOptions`.
-   - `examples/main.go`: Standalone example loading `tokens.Load(false)`, writing UI only to `os.Stderr` (zero stdout usage), and exiting with code `130` on `ErrCancelled`.
+   - `examples/main.go`: Standalone example loading `tokens.LoadFromTerminal(false)`, writing UI only to `os.Stderr` (zero stdout usage), and exiting with code `130` on `ErrCancelled`.
 
 ## Verification
 
