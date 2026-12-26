@@ -35,5 +35,8 @@
     "test": "node --test install.test.js"
   },
   "author": "Antigravity",
+  "contributors": [
+    "Derek Onay"
+  ],
   "license": "MIT"
 }
