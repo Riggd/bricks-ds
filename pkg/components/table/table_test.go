@@ -11,6 +11,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/riggd/bricks-ds/pkg/components/table"
 	"github.com/riggd/bricks-ds/pkg/testutil"
 	"github.com/riggd/bricks-ds/pkg/tokens"
@@ -339,8 +340,17 @@ func TestRender_MonochromeAndColor(t *testing.T) {
 		static := tbl.Render()
 		testutil.AssertNoANSI(t, static)
 
-		if v.Content != static {
-			t.Fatalf("Model.View().Content != Table.Render():\nmodel:\n%s\ntable:\n%s", v.Content, static)
+		// The interactive view is the static table plus the selection gutter.
+		var gutter, body []string
+		for _, line := range strings.Split(v.Content, "\n") {
+			gutter = append(gutter, line[:2])
+			body = append(body, line[2:])
+		}
+		if got := strings.Join(body, "\n"); got != static {
+			t.Fatalf("Model.View() without gutter != Table.Render():\nmodel:\n%s\ntable:\n%s", got, static)
+		}
+		if want := []string{"  ", "  ", "> ", "  ", "  ", "  "}; !slices.Equal(gutter, want) {
+			t.Fatalf("gutter = %q, want %q", gutter, want)
 		}
 		if strings.HasSuffix(static, "\n") {
 			t.Fatalf("static render should not end with newline: %q", static)
@@ -384,6 +394,107 @@ func TestRender_MonochromeAndColor(t *testing.T) {
 			}
 		}
 	})
+}
+
+// markedLines returns the rendered lines that carry the selection marker.
+func markedLines(rendered string) []string {
+	var marked []string
+	for _, line := range strings.Split(ansi.Strip(rendered), "\n") {
+		if strings.HasPrefix(line, "> ") {
+			marked = append(marked, line)
+		}
+	}
+	return marked
+}
+
+func TestRender_MarkerFollowsSelection(t *testing.T) {
+	var rows []table.Row
+	for i := range 30 {
+		rows = append(rows, table.Row{fmt.Sprint(i), fmt.Sprintf("svc-%02d", i), "healthy"})
+	}
+
+	for _, theme := range []tokens.Theme{
+		tokens.MonochromeTheme(),
+		tokens.ThemeForMode(tokens.ModeDark),
+		tokens.ThemeForMode(tokens.ModeLight),
+	} {
+		m := table.NewModel(theme, sampleColumns(), rows, table.WithHeight(7))
+		check := func() {
+			t.Helper()
+			marked := markedLines(m.Render())
+			if want := rows[m.Cursor()][1]; len(marked) != 1 || !strings.Contains(marked[0], want) {
+				t.Fatalf("marked lines = %q, want exactly one containing %q", marked, want)
+			}
+		}
+
+		check()
+		// Scroll past both ends of the viewport and back.
+		for _, key := range []rune{tea.KeyDown, tea.KeyUp} {
+			for range len(rows) {
+				updated, _ := m.Update(testutil.KeyPress(key))
+				m = updated.(table.Model)
+				check()
+			}
+		}
+	}
+}
+
+func TestRender_SelectedRowUsesOneStyle(t *testing.T) {
+	m := table.NewModel(tokens.DefaultTheme(), sampleColumns(), sampleRows())
+	for _, line := range strings.Split(m.Render(), "\n") {
+		if !strings.HasPrefix(ansi.Strip(line), "> ") {
+			continue
+		}
+		// One sequence opens the row's style and one resets it; more would mean
+		// that cell styles override the selection color.
+		if got := strings.Count(line, "\x1b["); got != 2 {
+			t.Fatalf("selected row has %d escape sequences, want 2: %q", got, line)
+		}
+		return
+	}
+	t.Fatal("no selected row in render")
+}
+
+func TestRender_BlurHidesMarkerWithoutShifting(t *testing.T) {
+	m := table.NewModel(tokens.MonochromeTheme(), sampleColumns(), sampleRows())
+	focused := m.Render()
+
+	m.Blur()
+	blurred := m.Render()
+	if marked := markedLines(blurred); marked != nil {
+		t.Fatalf("blurred table has marked lines: %q", marked)
+	}
+	if want := strings.Replace(focused, "> ", "  ", 1); blurred != want {
+		t.Fatalf("Blur() shifted the layout:\ngot:\n%s\nwant:\n%s", blurred, want)
+	}
+
+	m.Focus()
+	if got := m.Render(); got != focused {
+		t.Fatalf("Focus() after Blur() = \n%s\nwant:\n%s", got, focused)
+	}
+}
+
+func TestRender_WidthExcludesGutter(t *testing.T) {
+	m := table.NewModel(tokens.MonochromeTheme(), sampleColumns(), sampleRows(), table.WithWidth(10))
+	lines := strings.Split(m.Render(), "\n")
+	for _, line := range lines[2:] {
+		if got := ansi.StringWidth(line); got != 12 {
+			t.Errorf("row width = %d, want 12 (10 + gutter): %q", got, line)
+		}
+	}
+}
+
+func TestTableRender_HasNoSelection(t *testing.T) {
+	static := table.New(tokens.DefaultTheme(), sampleColumns(), sampleRows()).Render()
+	if marked := markedLines(static); marked != nil {
+		t.Fatalf("static table has marked lines: %q", marked)
+	}
+	lines := strings.Split(static, "\n")
+	first := strings.NewReplacer("1 ", "", "api-gateway", "", "healthy", "", " ", "").Replace(lines[2])
+	second := strings.NewReplacer("2 ", "", "auth-worker", "", "degraded", "", " ", "").Replace(lines[3])
+	if first != second {
+		t.Fatalf("first row is styled differently from the second:\n%q\n%q", first, second)
+	}
 }
 
 func TestRun_SelectionAndNavigation(t *testing.T) {

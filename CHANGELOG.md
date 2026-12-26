@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Prepared public APIs across `pkg/tokens`, `pkg/components/*`, and `pkg/output` for `v1.0.0` stability and removed the alpha status notice from `README.md`.
+- `table`: interactive tables are two columns wider to fit the selection marker, and static `Table.Render()` output no longer styles the first row as selected.
+
+### Fixed
+- `table`: the selected row is now marked with `>` in every mode, including `NO_COLOR`, and its highlight color covers the whole row.
 
 ## [0.2.0] - 2026-12-25
 

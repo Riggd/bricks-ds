@@ -11,11 +11,19 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 	"golang.org/x/term"
 )
 
-const defaultMaxVisibleRows = 20
+const (
+	defaultMaxVisibleRows = 20
+
+	// selectedMarker and emptyMarker fill the gutter to the left of a Model's
+	// rows. They must have the same display width.
+	selectedMarker = "> "
+	emptyMarker    = "  "
+)
 
 var (
 	// ErrNoRows is returned by Run when the table has no rows to select from.
@@ -53,7 +61,8 @@ func WithHeight(h int) Option {
 	}
 }
 
-// WithWidth sets the viewport width of the table.
+// WithWidth sets the viewport width of the table, excluding the two-column
+// selection gutter that Model and Run draw to its left.
 func WithWidth(w int) Option {
 	return func(c *config) {
 		c.width = w
@@ -75,6 +84,7 @@ type Model struct {
 	table        bubblestable.Model
 	hasHeight    bool
 	headerHeight int
+	width        int
 	done         bool
 	cancelled    bool
 }
@@ -104,8 +114,6 @@ func NewModel(theme tokens.Theme, cols []Column, rows []Row, opts ...Option) Mod
 		bubblestable.WithColumns(clonedCols),
 		bubblestable.WithRows(clonedRows),
 		bubblestable.WithStyles(styles),
-		bubblestable.WithFocused(cfg.focused),
-		bubblestable.WithWidth(max(0, width)),
 	}
 
 	if cfg.hasHeight {
@@ -116,12 +124,15 @@ func NewModel(theme tokens.Theme, cols []Column, rows []Row, opts ...Option) Mod
 		tableOpts = append(tableOpts, bubblestable.WithHeight(hdrHeight+min(len(clonedRows), defaultMaxVisibleRows)))
 	}
 
-	return Model{
+	m := Model{
 		theme:        theme,
 		table:        bubblestable.New(tableOpts...),
 		hasHeight:    cfg.hasHeight,
 		headerHeight: hdrHeight,
+		width:        max(0, width),
 	}
+	m.setFocused(cfg.focused)
+	return m
 }
 
 // Init implements tea.Model.
@@ -171,7 +182,30 @@ func (m Model) View() tea.View {
 }
 
 // Render returns the rendered table string without a trailing newline.
+// Rows are preceded by a two-column gutter that marks the selected row while
+// the table is focused and stays blank otherwise, so that changing focus does
+// not shift the layout.
 func (m Model) Render() string {
+	content := m.renderTable()
+	if content == "" {
+		return ""
+	}
+
+	lines := strings.Split(content, "\n")
+	for i, line := range lines {
+		if m.table.Focused() && i >= m.headerHeight {
+			if strings.HasPrefix(ansi.Strip(line), selectedMarker) {
+				continue
+			}
+			// The viewport is widened to fit the marker, so trim other rows back.
+			line = ansi.Truncate(line, m.width, "")
+		}
+		lines[i] = emptyMarker + line
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (m Model) renderTable() string {
 	return strings.TrimRight(m.table.View(), "\n")
 }
 
@@ -228,12 +262,30 @@ func (m Model) Columns() []Column {
 
 // Focus enables interactive navigation and selection on the table.
 func (m *Model) Focus() {
-	m.table.Focus()
+	m.setFocused(true)
 }
 
 // Blur disables interactive navigation and selection on the table.
 func (m *Model) Blur() {
-	m.table.Blur()
+	m.setFocused(false)
+}
+
+// setFocused updates focus along with the selected-row style and viewport
+// width, which only account for the selection marker while focused.
+func (m *Model) setFocused(focused bool) {
+	styles := stylesForTheme(m.theme)
+	width := m.width
+	if focused {
+		styles.Selected = selectedStyle(m.theme)
+		if width > 0 {
+			width += lipgloss.Width(selectedMarker)
+		}
+		m.table.Focus()
+	} else {
+		m.table.Blur()
+	}
+	m.table.SetStyles(styles)
+	m.table.SetWidth(width)
 }
 
 // Focused reports whether the table is currently focused.
@@ -264,9 +316,12 @@ func New(theme tokens.Theme, cols []Column, rows []Row, opts ...Option) *Table {
 	}
 }
 
-// Render returns a static string rendering of the table.
+// Render returns a static string rendering of the table, without a selection
+// gutter or highlighted row.
 func (t *Table) Render() string {
-	return NewModel(t.theme, t.cols, t.rows, t.opts...).Render()
+	m := NewModel(t.theme, t.cols, t.rows, t.opts...)
+	m.Blur()
+	return m.renderTable()
 }
 
 // Run starts interactive row selection and returns the chosen row.
@@ -359,7 +414,6 @@ func stylesForTheme(theme tokens.Theme) bubblestable.Styles {
 		BorderStyle(lipgloss.NormalBorder()).
 		BorderBottom(true)
 	cell := lipgloss.NewStyle().Padding(0, 1)
-	selected := lipgloss.NewStyle()
 
 	if theme.IsColor {
 		header = header.Bold(true)
@@ -372,17 +426,28 @@ func stylesForTheme(theme tokens.Theme) bubblestable.Styles {
 		if theme.Text != "" {
 			cell = cell.Foreground(lipgloss.Color(theme.Text))
 		}
-		selected = selected.Bold(true)
-		if theme.Primary != "" {
-			selected = selected.Foreground(lipgloss.Color(theme.Primary))
-		}
 	}
 
 	return bubblestable.Styles{
 		Header:   header,
 		Cell:     cell,
-		Selected: selected,
+		Selected: lipgloss.NewStyle(),
 	}
+}
+
+// selectedStyle prefixes the row with selectedMarker and drops the styles of
+// its cells, which would otherwise override the row's own color.
+func selectedStyle(theme tokens.Theme) lipgloss.Style {
+	s := lipgloss.NewStyle().Transform(func(row string) string {
+		return selectedMarker + ansi.Strip(row)
+	})
+	if theme.IsColor {
+		s = s.Bold(true)
+		if theme.Primary != "" {
+			s = s.Foreground(lipgloss.Color(theme.Primary))
+		}
+	}
+	return s
 }
 
 func naturalTableWidth(cols []Column, styles bubblestable.Styles) int {
