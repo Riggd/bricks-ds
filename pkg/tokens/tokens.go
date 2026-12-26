@@ -3,6 +3,8 @@ package tokens
 import (
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 )
 
 // Mode selects the color variant resolved from AdaptiveColor values.
@@ -107,24 +109,39 @@ func Load(noColor bool) Theme {
 	return LoadForMode(noColor, ModeAuto)
 }
 
-// hexToRGB converts a hex string to r, g, b components
-func hexToRGB(hex string) (uint8, uint8, uint8) {
-	var r, g, b uint8
-	if len(hex) == 7 && hex[0] == '#' {
-		fmt.Sscanf(hex, "#%02x%02x%02x", &r, &g, &b)
+// hexToRGB converts a "#RRGGBB" or "#RGB" string to r, g, b components. It
+// reports false if the string has another format.
+func hexToRGB(hex string) (r, g, b uint8, ok bool) {
+	digits, ok := strings.CutPrefix(hex, "#")
+	if !ok {
+		return 0, 0, 0, false
 	}
-	return r, g, b
+	if len(digits) == 3 {
+		digits = string([]byte{digits[0], digits[0], digits[1], digits[1], digits[2], digits[2]})
+	}
+	if len(digits) != 6 {
+		return 0, 0, 0, false
+	}
+	rgb, err := strconv.ParseUint(digits, 16, 32)
+	if err != nil {
+		return 0, 0, 0, false
+	}
+	return uint8(rgb >> 16), uint8(rgb >> 8), uint8(rgb), true
 }
 
 // Colorize wraps the text in ANSI TrueColor escape codes matching the hex color
-// If color is empty (monochrome), it returns the text as-is.
+// ("#RRGGBB" or "#RGB"). If the color is empty (monochrome) or invalid, it
+// returns the text as-is.
 //
 // The result does not depend on where it is printed. Print it with
 // output.Manager.PrintUI to use only the colors that the terminal supports.
 func (t Theme) Colorize(text, hexColor string) string {
-	if !t.IsColor || hexColor == "" {
+	if !t.IsColor {
 		return text
 	}
-	r, g, b := hexToRGB(hexColor)
+	r, g, b, ok := hexToRGB(hexColor)
+	if !ok {
+		return text
+	}
 	return fmt.Sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[0m", r, g, b, text)
 }
