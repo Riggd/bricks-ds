@@ -51,7 +51,7 @@ var (
 	ColorText      = AdaptiveColor{Dark: "#FFFFFF", Light: "#1F2328"}
 	ColorSuccess   = AdaptiveColor{Dark: "#98C379", Light: "#2E7D32"}
 	ColorWarning   = AdaptiveColor{Dark: "#E5C07B", Light: "#946300"}
-	ColorError     = AdaptiveColor{Dark: "#E1717A", Light: "#CF222E"}
+	ColorError     = AdaptiveColor{Dark: "#EE6D77", Light: "#CF222E"}
 )
 
 // ThemeForMode resolves the standard adaptive palette for the given mode.
