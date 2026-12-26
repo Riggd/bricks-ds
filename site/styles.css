@@ -92,28 +92,26 @@ nav a:hover { border-color: var(--red); }
 .hero-foot { grid-area: foot; margin-top: 2.5rem; }
 .lede { max-width: 34ch; font-size: clamp(1.2rem, 1.8vw, 1.55rem); line-height: 1.35; margin-bottom: 1.5rem; }
 
-/* Hero text art */
-.ascii {
-  grid-area: art; align-self: center; min-width: 0;
-  container-type: inline-size;
-  background: #16171c; border: var(--rule); box-shadow: 14px 14px 0 var(--yellow);
-}
-/* 56 columns at 0.6em each, so the art always fits its box. */
+/* Hero text art, drawn straight on the page */
+.ascii { grid-area: art; align-self: center; min-width: 0; container-type: inline-size; }
+/* 56 columns at 0.6em each, so the art always fits. */
 .ascii pre {
-  font-size: calc((100cqw - 2rem) / 33.8);
+  padding: 0; font-size: calc(100cqw / 33.8);
   line-height: 1.15; font-weight: 800; font-variant-ligatures: none;
-  min-height: calc(32.2em + 2rem); overflow: hidden;
+  min-height: 32.2em; overflow: hidden;
 }
-.ascii .r { color: #e2483d; }
-.ascii .y { color: var(--yellow); }
-.ascii .b { color: #4f8cff; }
-.ascii .w { color: var(--paper); }
-.ascii .d { color: #555966; }
+.ascii .r { color: var(--red); }
+.ascii .y { color: #c28e00; }
+.ascii .b { color: var(--blue); }
+.ascii .w { color: var(--ink); }
+/* Pause and play icon, with a 32px target. */
 .ascii button {
-  display: block; width: 100%; border: 0; border-top: var(--rule); background: var(--paper); color: var(--ink);
-  font: 700 .8rem var(--display); text-transform: uppercase; letter-spacing: .1em; padding: .45rem; cursor: pointer;
+  display: grid; place-items: center; width: 32px; height: 32px; margin: .25rem 0 0 auto;
+  border: 0; background: none; color: var(--ink); opacity: .55; cursor: pointer;
 }
-.ascii button:hover { background: var(--yellow); }
+.ascii button:hover, .ascii button:focus-visible { opacity: 1; }
+.ascii button::before { content: ""; width: 10px; height: 12px; border: solid currentColor; border-width: 0 3px; }
+.ascii button.paused::before { border: 0; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
 .ascii button[hidden] { display: none; }
 
 /* Install line */
@@ -250,7 +248,7 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding
 
 @media (max-width: 900px) {
   .hero { grid-template-columns: minmax(0, 1fr); grid-template-areas: "title" "art" "foot"; }
-  .ascii { margin-top: 2rem; }
+  .ascii { margin-top: 0; }
   .hero-foot { margin-top: 1.5rem; }
   .trio, .head, .grid, .recording, .ways { grid-template-columns: minmax(0, 1fr); }
   .trio article + article { border-left: 0; border-top: var(--rule); }

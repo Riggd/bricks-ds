@@ -84,9 +84,6 @@
       colors[row][col] = color;
     };
 
-    for (let row = 0; row < ROWS; row += 4) {
-      for (let col = 0; col < COLS; col += 7) put(row, col, ".", "d");
-    }
     for (let col = 0; col < COLS; col++) put(FLOOR, col, "=", "w");
 
     scene.bricks.forEach((b) => {
@@ -156,7 +153,9 @@
 
   button.addEventListener("click", () => {
     paused = !paused;
-    button.textContent = paused ? "Play" : "Pause";
+    button.classList.toggle("paused", paused);
+    button.title = paused ? "Play animation" : "Pause animation";
+    button.setAttribute("aria-label", button.title);
     sync();
   });
   motion.addEventListener("change", sync);
