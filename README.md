@@ -8,10 +8,16 @@ Built on [Bubble Tea v2](https://github.com/charmbracelet/bubbletea) and [Lip Gl
 
 ## Install
 
-Requires Go 1.26 or later.
+### Go Library (Go 1.26+)
 
 ```bash
-go get github.com/riggd/bricks-ds@main
+go get github.com/riggd/bricks-ds@v1.0.0
+```
+
+### CLI via `npm` / `npx` (Node.js 18+)
+
+```bash
+npx @riggd/bricks-ds
 ```
 
 ## Architecture
