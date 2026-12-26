@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `bricks-ds` runs an interactive demo of all seven components when used on a terminal, and writes the answers to stdout as JSON.
+- `examples/compose`: a selector and a spinner embedded in one Bubble Tea program.
+
+### Fixed
+- The progress example no longer quits before its bar reaches 100%.
+
 ## [1.0.0] - 2026-12-26
 
 ### Added
