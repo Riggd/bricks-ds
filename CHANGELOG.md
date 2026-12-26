@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `badge`: Semantic status badge (`default`, `primary`, `accent`, `success`, `warning`, `error`) with optional prefix and compact/padded layout.
 - Consistent `Prompt()` accessors on `confirm.Confirm` and `inputselect.Selector`, and thread-safe `Message()` accessor on `spinner.Spinner`.
 - GoReleaser GitHub Actions release workflow (`.github/workflows/release.yml`) for `v*` tags.
+- npm installer: support for HTTPS proxies through npm's `https-proxy` and `noproxy` settings or `HTTPS_PROXY` and `NO_PROXY`.
 - `inputselect.WithSelected()` option to preselect an option.
 - `output.WithStdout` and `output.WithStderr` options for `output.NewManager`.
 - `components.ErrCancelled` and `components.ErrNotTerminal` in the new `pkg/components` package. The errors of each component package are now the same values, so one `errors.Is` check covers all of them.
@@ -30,10 +31,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `output.Manager.PrintData` returns an error if the data cannot be written.
 - Prepared public APIs across `pkg/tokens`, `pkg/components/*`, and `pkg/output` for `v1.0.0` stability and removed the alpha status notice from `README.md`.
 - `table`: interactive tables are two columns wider to fit the selection marker, and static `Table.Render()` output no longer styles the first row as selected.
-
 - `inputselect`: options are no longer separated by blank lines.
 
 ### Fixed
+- npm installer: redirects from HTTPS to plain HTTP are refused, since they allowed the binary and its checksum to be replaced in transit.
 - `inputselect` and `table`: long lists now scroll to fit the terminal height instead of pushing the selection off screen. Embedded models do this when they receive a `tea.WindowSizeMsg`.
 - `spinner`: `SIGINT` (Ctrl+C) and `SIGTERM` no longer leave the terminal cursor hidden. The signal is sent again after cleanup, so programs with their own handler receive it twice unless they use `WithoutSignalHandler()`. Windows is unchanged.
 - `tokens`: `Theme.Colorize` supports `#RGB` colors and leaves text uncolored if the color is invalid, instead of printing it in black.
