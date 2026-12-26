@@ -167,7 +167,8 @@ Per `.agent/rules/tui-standards.md`:
 Every Bricks-DS component **must**:
 1. Default its internal `out io.Writer` field to `os.Stderr` in `New(...)`.
 2. Always pass `tea.WithOutput(c.out)` to `tea.NewProgram(...)`.
-3. Never use `fmt.Print`, `fmt.Printf`, or `fmt.Println` in `pkg/`, `cmd/`, or `internal/` (only `fmt.Fprint*` targeting `c.out` / `os.Stderr`, or `pkg/output.Manager`).
+3. Write styled text outside a `tea.Program` through `internal/termcolor` (or `output.Manager.PrintUI`), which removes or downgrades colors the destination does not support.
+4. Never use `fmt.Print`, `fmt.Printf`, or `fmt.Println` in `pkg/`, `cmd/`, or `internal/` (only `fmt.Fprint*` targeting `c.out` / `os.Stderr`, or `pkg/output.Manager`).
 
 ---
 

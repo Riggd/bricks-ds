@@ -7,11 +7,13 @@ import (
 	"strings"
 
 	"github.com/riggd/bricks-ds/pkg/components/text_input"
+	"github.com/riggd/bricks-ds/pkg/output"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 
 func main() {
 	theme := tokens.Load(false)
+	mgr := output.NewManager()
 
 	ti := text_input.New(
 		theme,
@@ -36,5 +38,5 @@ func main() {
 		os.Exit(1)
 	}
 
-	fmt.Fprintf(os.Stderr, "\nProject name: %s\n", theme.Colorize(value, theme.Success))
+	mgr.PrintUI("\nProject name: " + theme.Colorize(value, theme.Success))
 }

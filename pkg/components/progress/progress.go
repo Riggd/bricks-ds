@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/riggd/bricks-ds/internal/ansi"
+	"github.com/riggd/bricks-ds/internal/termcolor"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 	"golang.org/x/term"
 )
@@ -260,6 +261,7 @@ type Bar struct {
 	mu      sync.Mutex
 	model   Model
 	out     io.Writer
+	colors  io.Writer // converts colors for out, or nil until the first Set
 	percent float64
 	started bool
 	done    bool
@@ -274,7 +276,8 @@ func New(theme tokens.Theme, opts ...Option) *Bar {
 }
 
 // Render returns the rendered progress bar string for the given percentage in [0, 1]
-// without writing to the output stream.
+// without writing to the output stream. Unlike Set, it does not adapt colors to
+// the output; print the result with output.Manager.PrintUI to do so.
 func (b *Bar) Render(percent float64) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -282,7 +285,8 @@ func (b *Bar) Render(percent float64) string {
 }
 
 // Set updates the current percentage (clamped to [0, 1]) and writes a static
-// single-line progress update to os.Stderr (or the configured writer).
+// single-line progress update to os.Stderr (or the configured writer), using
+// the colors it supports.
 func (b *Bar) Set(percent float64) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -293,11 +297,14 @@ func (b *Bar) Set(percent float64) {
 	b.done = false
 
 	out := b.outputLocked()
+	if b.colors == nil {
+		b.colors = termcolor.NewWriter(out)
+	}
 	rendered := b.model.ViewAs(p)
 	if isTerminal(out) {
-		_, _ = io.WriteString(out, "\r"+ansi.ClearLine+rendered)
+		_, _ = io.WriteString(b.colors, "\r"+ansi.ClearLine+rendered)
 	} else {
-		_, _ = io.WriteString(out, rendered+"\n")
+		_, _ = io.WriteString(b.colors, rendered+"\n")
 	}
 }
 

@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/riggd/bricks-ds/internal/termcolor"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 	"golang.org/x/term"
 )
@@ -182,7 +183,7 @@ func (s *Spinner) Start(msg string) {
 	if !onTerminal {
 		opts = append(opts, tea.WithoutRenderer())
 		if content := model.View().Content; content != "" {
-			_, _ = io.WriteString(out, content+"\n")
+			_, _ = io.WriteString(termcolor.NewWriter(out), content+"\n")
 		}
 	}
 	p := tea.NewProgram(model, opts...)

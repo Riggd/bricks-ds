@@ -41,7 +41,7 @@ The token system ensures visual consistency across the application.
 
 ### 3. Output Manager (`pkg/output`)
 The `Manager` handles printing to the terminal.
-*   `PrintUI(msg string)`: Prints formatted UI messages to `stderr`.
+*   `PrintUI(msg string)`: Prints formatted UI messages to `stderr`. Colors are reduced to what the terminal supports and removed when `stderr` is piped (set `CLICOLOR_FORCE=1` to keep them). Use it to print `Render()` and `Colorize()` results.
 *   `PrintData(data []byte)`: Prints raw data to `stdout`, making it easy to pipe output to other tools.
 
 ## CLI Usage

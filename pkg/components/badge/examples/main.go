@@ -5,11 +5,13 @@ import (
 	"os"
 
 	"github.com/riggd/bricks-ds/pkg/components/badge"
+	"github.com/riggd/bricks-ds/pkg/output"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 
 func main() {
 	theme := tokens.Load(false)
+	mgr := output.NewManager()
 
 	variants := []struct {
 		label   string
@@ -31,6 +33,6 @@ func main() {
 		b := badge.New(theme, v.label, v.variant)
 		prefixed := badge.New(theme, v.label, v.variant, badge.WithPrefix(v.prefix))
 		compact := badge.New(theme, v.label, v.variant, badge.WithCompact())
-		fmt.Fprintf(os.Stderr, "%s  %s  %s\n", b.Render(), prefixed.Render(), compact.Render())
+		mgr.PrintUI(fmt.Sprintf("%s  %s  %s", b.Render(), prefixed.Render(), compact.Render()))
 	}
 }

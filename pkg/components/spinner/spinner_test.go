@@ -322,6 +322,19 @@ func TestSpinner_SetOutput(t *testing.T) {
 	}
 }
 
+func TestSpinner_PipedOutputHasNoColor(t *testing.T) {
+	t.Setenv("CLICOLOR_FORCE", "")
+	t.Setenv("TTY_FORCE", "")
+	var out syncWriter
+	s := spinner.New(tokens.DefaultTheme(), spinner.VariantLine)
+	s.SetOutput(&out)
+	s.Start("Building...")
+	s.Stop()
+	if got, want := out.String(), "- Building...\n"; got != want {
+		t.Fatalf("output = %q, want %q", got, want)
+	}
+}
+
 type syncWriter struct {
 	mu  sync.Mutex
 	buf bytes.Buffer

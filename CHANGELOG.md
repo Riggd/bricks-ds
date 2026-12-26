@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - `input_select` and `table`: long lists now scroll to fit the terminal height instead of pushing the selection off screen. Embedded models do this when they receive a `tea.WindowSizeMsg`.
 - `spinner`: `SIGINT` (Ctrl+C) and `SIGTERM` no longer leave the terminal cursor hidden. The signal is sent again after cleanup, so programs with their own handler receive it twice unless they use `WithoutSignalHandler()`. Windows is unchanged.
+- `output.Manager.PrintUI`, `progress.Bar`, and `spinner.Spinner` no longer write color codes when output is piped, and use only the colors the terminal supports. Set `CLICOLOR_FORCE=1` to keep colors in piped output.
 - `input_select` and `confirm`: long prompts wrap instead of being cut off at the terminal edge.
 - `text_input`: long values now scroll to stay visible, and long prompts and validation errors wrap, instead of being cut off at the terminal edge. `WithWidth` is capped to the terminal width.
 - `table`: the selected row is now marked with `>` in every mode, including `NO_COLOR`, and its highlight color covers the whole row.

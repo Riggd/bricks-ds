@@ -6,11 +6,13 @@ import (
 	"os"
 
 	"github.com/riggd/bricks-ds/pkg/components/confirm"
+	"github.com/riggd/bricks-ds/pkg/output"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 
 func main() {
 	theme := tokens.Load(false)
+	mgr := output.NewManager()
 
 	c := confirm.New(
 		theme,
@@ -31,8 +33,8 @@ func main() {
 	}
 
 	if ok {
-		fmt.Fprintf(os.Stderr, "\nConfirmed: %s\n", theme.Colorize("Deploying to production", theme.Success))
+		mgr.PrintUI("\nConfirmed: " + theme.Colorize("Deploying to production", theme.Success))
 		return
 	}
-	fmt.Fprintf(os.Stderr, "\nDeclined: %s\n", theme.Colorize("Deployment aborted", theme.Warning))
+	mgr.PrintUI("\nDeclined: " + theme.Colorize("Deployment aborted", theme.Warning))
 }

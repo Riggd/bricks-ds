@@ -6,12 +6,14 @@ import (
 	"os"
 
 	"github.com/riggd/bricks-ds/pkg/components/input_select"
+	"github.com/riggd/bricks-ds/pkg/output"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 
 func main() {
 	// Initialize theme
 	theme := tokens.Load(false)
+	mgr := output.NewManager()
 
 	// Define options
 	options := []string{
@@ -37,5 +39,5 @@ func main() {
 
 	// Output result
 	// Using Success color to confirm
-	fmt.Fprintf(os.Stderr, "\nYou selected: %s\n", theme.Colorize(selected, theme.Success))
+	mgr.PrintUI("\nYou selected: " + theme.Colorize(selected, theme.Success))
 }

@@ -118,6 +118,9 @@ func hexToRGB(hex string) (uint8, uint8, uint8) {
 
 // Colorize wraps the text in ANSI TrueColor escape codes matching the hex color
 // If color is empty (monochrome), it returns the text as-is.
+//
+// The result does not depend on where it is printed. Print it with
+// output.Manager.PrintUI to use only the colors that the terminal supports.
 func (t Theme) Colorize(text, hexColor string) string {
 	if !t.IsColor || hexColor == "" {
 		return text

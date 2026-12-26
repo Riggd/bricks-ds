@@ -347,6 +347,22 @@ func TestBar_SetRenderDoneAndStderrOnly(t *testing.T) {
 	}
 }
 
+func TestBar_PipedOutputHasNoColor(t *testing.T) {
+	t.Setenv("CLICOLOR_FORCE", "")
+	t.Setenv("TTY_FORCE", "")
+	var out syncWriter
+	bar := progress.New(tokens.DefaultTheme(), progress.WithWidth(20), progress.WithLabel("Fetch"))
+	bar.SetOutput(&out)
+	bar.Set(0.5)
+	bar.Set(1)
+	bar.Done()
+
+	testutil.AssertNoANSI(t, out.String())
+	if lines := strings.Split(out.String(), "\n"); len(lines) != 3 || !strings.Contains(lines[1], "100%") {
+		t.Fatalf("expected one line per update, got %q", lines)
+	}
+}
+
 func TestBar_ConcurrentAccess(t *testing.T) {
 	var out syncWriter
 	bar := progress.New(tokens.MonochromeTheme(), progress.WithWidth(20), progress.WithLabel("Race"))

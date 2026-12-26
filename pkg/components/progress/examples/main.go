@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/riggd/bricks-ds/pkg/components/progress"
+	"github.com/riggd/bricks-ds/pkg/output"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 
@@ -88,7 +89,7 @@ func main() {
 		progress.WithLabel("Solid fill    "),
 		progress.WithSolidFill(),
 	)
-	fmt.Fprintln(os.Stderr, solidBar.Render(0.75))
+	output.NewManager().PrintUI(solidBar.Render(0.75))
 
 	// 3. Animated Bubble Tea v2 Model embedded in a parent tea.Model.
 	m := demoModel{
