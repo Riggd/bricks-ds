@@ -92,21 +92,29 @@ nav a:hover { border-color: var(--red); }
 .hero-foot { grid-area: foot; margin-top: 2.5rem; }
 .lede { max-width: 34ch; font-size: clamp(1.2rem, 1.8vw, 1.55rem); line-height: 1.35; margin-bottom: 1.5rem; }
 
-.composition { grid-area: art; width: 100%; max-height: 80vh; align-self: center; }
-.c-red { fill: var(--red); }
-.c-blue { fill: var(--blue); }
-.c-yellow { fill: var(--yellow); }
-.c-yellow-soft { fill: var(--yellow); opacity: .22; }
-.c-ink { fill: var(--ink); }
-.blend { mix-blend-mode: multiply; }
-.strokes path { stroke: var(--ink); fill: none; }
-.arcs path { stroke: var(--ink); stroke-width: 4; fill: none; }
-.check { fill: var(--ink); }
-.ring { fill: none; stroke: var(--red); stroke-width: 5; }
-.spin { transform-origin: 380px 190px; animation: orbit 24s linear infinite; }
-.drop { animation: drop 1.1s cubic-bezier(.3, 1.4, .5, 1) .4s backwards; }
-@keyframes orbit { to { transform: rotate(360deg); } }
-@keyframes drop { from { transform: translateY(-190px) rotate(-14deg); opacity: 0; } }
+/* Hero text art */
+.ascii {
+  grid-area: art; align-self: center; min-width: 0;
+  container-type: inline-size;
+  background: #16171c; border: var(--rule); box-shadow: 14px 14px 0 var(--yellow);
+}
+/* 56 columns at 0.6em each, so the art always fits its box. */
+.ascii pre {
+  font-size: calc((100cqw - 2rem) / 33.8);
+  line-height: 1.15; font-weight: 800; font-variant-ligatures: none;
+  min-height: calc(32.2em + 2rem); overflow: hidden;
+}
+.ascii .r { color: #e2483d; }
+.ascii .y { color: var(--yellow); }
+.ascii .b { color: #4f8cff; }
+.ascii .w { color: var(--paper); }
+.ascii .d { color: #555966; }
+.ascii button {
+  display: block; width: 100%; border: 0; border-top: var(--rule); background: var(--paper); color: var(--ink);
+  font: 700 .8rem var(--display); text-transform: uppercase; letter-spacing: .1em; padding: .45rem; cursor: pointer;
+}
+.ascii button:hover { background: var(--yellow); }
+.ascii button[hidden] { display: none; }
 
 /* Install line */
 .install-line { display: inline-flex; max-width: 100%; border: var(--rule); background: #fffaf0; }
@@ -242,7 +250,7 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding
 
 @media (max-width: 900px) {
   .hero { grid-template-columns: minmax(0, 1fr); grid-template-areas: "title" "art" "foot"; }
-  .composition { max-height: 24rem; margin-top: 2rem; }
+  .ascii { margin-top: 2rem; }
   .hero-foot { margin-top: 1.5rem; }
   .trio, .head, .grid, .recording, .ways { grid-template-columns: minmax(0, 1fr); }
   .trio article + article { border-left: 0; border-top: var(--rule); }
@@ -255,5 +263,4 @@ footer { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; padding
 
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .spin, .drop { animation: none; }
 }

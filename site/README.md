@@ -10,10 +10,11 @@ Then open http://localhost:8000.
 
 - `index.html`: page content.
 - `styles.css`: layout and type. The terminal previews use the color values in `pkg/tokens`.
+- `hero.js`: animated text art in the hero.
 - `app.js`: browser previews of the components. They imitate the terminal rendering and do not run the Go code.
 - `assets/demo.gif`: copy of `docs/demo.gif`.
 - `assets/fonts/`: Jost and JetBrains Mono, under the SIL Open Font License.
 
-The composition in the hero is original artwork drawn for this project.
+The hero art is text drawn by `hero.js`. It holds still for visitors who prefer reduced motion and has a pause button.
 
 The site is not deployed.

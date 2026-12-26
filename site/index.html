@@ -9,6 +9,7 @@
   <link rel="preload" href="assets/fonts/jost-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
   <script src="app.js" defer></script>
+  <script src="hero.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -34,42 +35,10 @@
         <span class="line">in bricks<b class="dot" aria-hidden="true"></b></span>
       </h1>
 
-      <svg class="composition" viewBox="0 0 600 640" role="img" aria-label="Abstract composition of circles, lines, triangles and stacked bricks">
-        <circle class="c-yellow-soft" cx="330" cy="250" r="235"/>
-        <g class="spin">
-          <circle class="c-ink" cx="380" cy="190" r="132"/>
-          <circle class="c-blue" cx="372" cy="198" r="104"/>
-          <circle class="c-ink" cx="352" cy="212" r="46"/>
-          <circle class="c-red" cx="342" cy="220" r="19"/>
-        </g>
-        <polygon class="c-yellow blend" points="70,470 262,60 318,420"/>
-        <g class="strokes">
-          <path d="M18 596 L566 78" stroke-width="5"/>
-          <path d="M52 610 L520 236" stroke-width="1.5"/>
-          <path d="M40 180 L470 556" stroke-width="2"/>
-          <path d="M62 150 L492 526" stroke-width="1"/>
-          <path d="M84 124 L300 312" stroke-width="7"/>
-        </g>
-        <g class="arcs">
-          <path d="M28 300 q70 -110 140 0" />
-          <path d="M42 318 q56 -84 112 0" />
-          <path d="M56 336 q42 -58 84 0" />
-        </g>
-        <g class="check" transform="translate(452 372) rotate(18)">
-          <path d="M0 0h24v24H0zM48 0h24v24H48zM24 24h24v24H24zM72 24h24v24H72zM0 48h24v24H0zM48 48h24v24H48z"/>
-        </g>
-        <path class="c-red" d="M430 540 a62 62 0 0 1 124 0 z"/>
-        <circle class="c-ink" cx="96" cy="78" r="30"/>
-        <circle class="ring" cx="96" cy="78" r="46"/>
-        <circle class="c-blue" cx="536" cy="330" r="14"/>
-        <circle class="c-red" cx="292" cy="28" r="9"/>
-        <g class="bricks">
-          <rect class="c-red"    x="150" y="560" width="112" height="46"/>
-          <rect class="c-ink"    x="268" y="560" width="112" height="46"/>
-          <rect class="c-blue"   x="208" y="508" width="112" height="46"/>
-          <rect class="c-yellow drop" x="270" y="452" width="112" height="46"/>
-        </g>
-      </svg>
+      <figure class="ascii">
+        <pre id="hero-art" role="img" aria-label="Animated text art: a shaded circle, a turning square and triangle, and a brick wall building itself"></pre>
+        <button type="button" id="hero-pause">Pause</button>
+      </figure>
 
       <div class="hero-foot">
         <p class="lede">A design system for terminal interfaces, written in Go. Seven components and one set of color tokens, built on Bubble Tea v2 and Lip Gloss v2.</p>
