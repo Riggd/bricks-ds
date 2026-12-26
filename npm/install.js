@@ -8,6 +8,7 @@ const https = require('node:https');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
+const { Duplex } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const tls = require('node:tls');
 const { promisify } = require('node:util');
@@ -186,8 +187,8 @@ function getProxy(url, env = process.env) {
   return proxy;
 }
 
-// Opens a TLS connection to url through an HTTP CONNECT tunnel. The proxy only
-// sees the host name, and the certificate is checked against the target host.
+// Opens an HTTP CONNECT tunnel to the host of url. The proxy only sees the host
+// name, because the caller starts TLS inside the tunnel.
 function openTunnel(url, proxy, timeoutMs) {
   return new Promise((resolve, reject) => {
     const authority = `${url.hostname}:${url.port || 443}`;
@@ -222,17 +223,25 @@ function openTunnel(url, proxy, timeoutMs) {
         return;
       }
       socket.setTimeout(0);
-      const host = url.hostname.replace(/^\[|\]$/g, '');
-      const secureSocket = tls.connect({
-        socket,
-        host,
-        servername: net.isIP(host) ? '' : host,
-      });
-      secureSocket.setTimeout(timeoutMs);
-      resolve(secureSocket);
+      resolve(socket);
     });
     req.end();
   });
+}
+
+// Starts TLS in a tunnel to url, checking the certificate against its host.
+function startTls(url, tunnel, timeoutMs) {
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  const socket = tls.connect({
+    // The wrapper makes replies arrive through the event loop. Node.js refuses to
+    // send a request on a network socket that already has unread data, which a
+    // handshake reply can be when the proxy is fast.
+    socket: Duplex.from({ readable: tunnel, writable: tunnel }),
+    host,
+    servername: net.isIP(host) ? '' : host,
+  });
+  socket.setTimeout(timeoutMs);
+  return socket;
 }
 
 async function openHttpStream(urlString, options = {}) {
@@ -244,13 +253,13 @@ async function openHttpStream(urlString, options = {}) {
   }
 
   const proxy = getProxy(url);
-  const socket = proxy
+  const tunnel = proxy
     ? await openTunnel(url, proxy, options.timeoutMs ?? REQUEST_TIMEOUT_MS)
     : null;
-  return requestStream(url, socket, options);
+  return requestStream(url, tunnel, options);
 }
 
-function requestStream(parsedUrl, socket, options) {
+function requestStream(parsedUrl, tunnel, options) {
   const maxRedirects = options.maxRedirects ?? MAX_REDIRECTS;
   const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
   const redirectCount = options._redirectCount ?? 0;
@@ -275,7 +284,7 @@ function requestStream(parsedUrl, socket, options) {
           Accept: '*/*',
         },
         timeout: timeoutMs,
-        ...(socket && { createConnection: () => socket }),
+        ...(tunnel && { createConnection: () => startTls(parsedUrl, tunnel, timeoutMs) }),
       },
       (res) => {
         const status = res.statusCode ?? 0;
@@ -313,11 +322,15 @@ function requestStream(parsedUrl, socket, options) {
             return;
           }
 
-          openHttpStream(nextUrl.toString(), {
-            maxRedirects,
-            timeoutMs,
-            _redirectCount: redirectCount + 1,
-          }).then(resolve, reject);
+          // From here on, only the next request matters, even if closing this
+          // connection fails.
+          resolve(
+            openHttpStream(nextUrl.toString(), {
+              maxRedirects,
+              timeoutMs,
+              _redirectCount: redirectCount + 1,
+            })
+          );
           return;
         }
 
