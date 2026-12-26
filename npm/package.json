@@ -1,7 +1,9 @@
 {
   "name": "@riggd/bricks-ds",
-  "version": "0.0.1",
-  "private": true,
+  "version": "1.0.0",
+  "publishConfig": {
+    "access": "public"
+  },
   "description": "Bricks-DS TUI Kit",
   "bin": {
     "bricks-ds": "./cli.js"

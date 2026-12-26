@@ -53,3 +53,13 @@ node --test npm/install.test.js
 - [ ] `go run ./.agent/skills/tui-audit/scripts` reports `0` critical violations and `0` warnings.
 - [ ] New or updated components include unit tests and a runnable example in `examples/main.go`.
 - [ ] User-visible TUI changes include visual verification details or screenshots across `dark`, `light`, and `--no-color` modes when applicable.
+
+## Releasing
+
+1. Ensure `npm/package.json` `"version"` matches the release version (without the `v` prefix) and `CHANGELOG.md` is updated.
+2. Tag and push the release (e.g., `git tag v1.0.0 && git push origin v1.0.0`). [`.github/workflows/release.yml`](.github/workflows/release.yml) runs GoReleaser to publish platform archives and `checksums.txt` to GitHub Releases.
+3. Once the GitHub Release is published, publish the `npm` wrapper package:
+
+```bash
+cd npm && npm test && npm publish --access public
+```

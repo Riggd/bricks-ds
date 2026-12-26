@@ -95,6 +95,7 @@ go run ./.agent/skills/tui-audit/scripts
 ## Phase 4: Public Launch (Distribution, Examples & Marketing)
 
 ### 4.1 Release Automation & `npm` Distribution
+- **Status:** Done — `.github/workflows/release.yml` runs GoReleaser on `v*` tags; `npm/package.json` is configured for public scoped publishing (`version: "1.0.0"`, `publishConfig.access: "public"`); `README.md` documents `@v1.0.0` and `npx @riggd/bricks-ds`; and `CONTRIBUTING.md` documents the `npm publish` release flow.
 - **Scope:**
   - Add `.github/workflows/release.yml` to run GoReleaser (`.goreleaser.yml`) on `v*` tags and publish platform archives plus `checksums.txt` to GitHub Releases.
   - Prepare `npm/package.json` for public distribution: remove `"private": true`, align `"version"` with release tags (matching `npm/install.js`), and automate or document `npm publish`.
