@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `tokens.LoadFromTerminal` and `tokens.QueryMode` detect dark and light terminals by asking for the background color. `bricks-ds --mode auto` uses this too. Not supported on Windows.
 - `bricks-ds --version`.
 - npm installer: support for HTTPS proxies through npm's `https-proxy` and `noproxy` settings or `HTTPS_PROXY` and `NO_PROXY`.
+- `spinner.Spinner.SetMessage` changes the message of a running spinner.
 - `inputselect`: `PgUp`, `PgDn`, `Home`, and `End` keys.
 - `inputselect.WithSelected()` option to preselect an option.
 - `output.WithStdout` and `output.WithStderr` options for `output.NewManager`.

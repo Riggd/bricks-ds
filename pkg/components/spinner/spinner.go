@@ -28,6 +28,8 @@ const (
 
 type stopMsg struct{}
 
+type setMessageMsg string
+
 // Model is an embeddable Bubble Tea v2 spinner model implementing tea.Model.
 type Model struct {
 	spinner  bubblespinner.Model
@@ -62,6 +64,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case stopMsg:
 		m.quitting = true
 		return m, tea.Quit
+	case setMessageMsg:
+		m.message = string(msg)
+		return m, nil
 	case tea.QuitMsg:
 		m.quitting = true
 		return m, nil
@@ -102,9 +107,9 @@ func (m Model) Frames() []string {
 }
 
 // Spinner represents a standalone terminal spinner backed by Bubble Tea v2.
-// Start and Stop are safe for concurrent use.
+// Its methods are safe for concurrent use.
 type Spinner struct {
-	mu            sync.Mutex // guards active, message, program, done, out
+	mu            sync.Mutex // guards active, message, program, done, out, plain
 	theme         tokens.Theme
 	variant       Variant
 	frames        []string
@@ -115,6 +120,7 @@ type Spinner struct {
 	message       string
 	program       *tea.Program
 	done          chan struct{}
+	plain         io.Writer // receives a line per message, or nil on a terminal
 }
 
 // Option configures a standalone Spinner.
@@ -180,9 +186,8 @@ func (s *Spinner) Start(msg string) {
 	onTerminal := s.forceTerminal || tui.IsTerminal(out)
 	if !onTerminal {
 		opts = append(opts, tea.WithoutRenderer())
-		if content := model.View().Content; content != "" {
-			_, _ = io.WriteString(termcolor.NewWriter(out), content+"\n")
-		}
+		s.plain = termcolor.NewWriter(out)
+		s.printLocked(model)
 	}
 	p := tea.NewProgram(model, opts...)
 
@@ -264,13 +269,38 @@ func (s *Spinner) Stop() {
 	done := s.done
 	s.program = nil
 	s.done = nil
+	s.plain = nil
 	s.active = false
 
 	p.Send(stopMsg{})
 	<-done
 }
 
-// Message returns the most recent message passed to Start.
+// SetMessage changes the message while the spinner is running. If output is not a
+// terminal, it prints the new message on its own line. Calling SetMessage while
+// inactive, or with the current message, is a no-op.
+func (s *Spinner) SetMessage(msg string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.active || msg == s.message {
+		return
+	}
+	s.message = msg
+	if s.plain != nil {
+		s.printLocked(NewModel(s.theme, s.variant, msg))
+		return
+	}
+	s.program.Send(setMessageMsg(msg))
+}
+
+// printLocked writes the first frame of m as a line of plain output.
+func (s *Spinner) printLocked(m Model) {
+	if content := m.View().Content; content != "" {
+		_, _ = io.WriteString(s.plain, content+"\n")
+	}
+}
+
+// Message returns the most recent message passed to Start or SetMessage.
 func (s *Spinner) Message() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
