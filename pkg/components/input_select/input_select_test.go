@@ -601,7 +601,8 @@ func TestRun_NoGapAfterSelection(t *testing.T) {
 		t.Fatal(err)
 	}
 	normalized := strings.ReplaceAll(harness.Output(), "\r\n", "\n")
-	if !strings.Contains(normalized, "Prompt\n> A\n  B") {
+	// On Windows, the renderer moves the cursor instead of writing the indent.
+	if !strings.Contains(normalized, "Prompt\n> A\n  B") && !strings.Contains(normalized, "Prompt\n> A\n\x1b[DB") {
 		t.Fatalf("expected clean option spacing in output, got %q", harness.Output())
 	}
 	// After the last option ("B"), Bubble Tea must advance to the next line
