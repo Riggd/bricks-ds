@@ -8,7 +8,7 @@ var (
 	// ErrCancelled is returned when the user cancels a component (for example,
 	// with Ctrl+C or Esc). Command-line programs should exit with status 130.
 	ErrCancelled = errors.New("cancelled")
-	// ErrNotTerminal is returned by interactive components when input is not a
-	// terminal, for example when stdin is piped.
-	ErrNotTerminal = errors.New("input is not a terminal")
+	// ErrNotTerminal is returned by interactive components when stdin or
+	// stderr is not a terminal, for example because it is redirected.
+	ErrNotTerminal = errors.New("stdin or stderr is not a terminal")
 )

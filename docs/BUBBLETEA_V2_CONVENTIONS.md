@@ -199,7 +199,7 @@ if f, ok := s.in.(*os.File); ok {
    - A `Model` must never return `tea.Quit`: it would close the whole program when embedded. The standalone wrapper's `runModel` returns `tea.Quit` once the model is done or cancelled.
    - Note: `tea.Quit` cleanly restores terminal state and cursor visibility on exit.
 2. **In standalone `Run()`:**
-   - Validate the component's own preconditions (such as `ErrNoOptions`), then call `tui.Run`. It checks that input is a terminal, quits once the model is done or cancelled, and returns `components.ErrNotTerminal` or `components.ErrCancelled`:
+   - Validate the component's own preconditions (such as `ErrNoOptions`), then call `tui.Run`. It checks that input and output are terminals, quits once the model is done or cancelled, and returns `components.ErrNotTerminal` or `components.ErrCancelled`:
      ```go
      final, err := tui.Run(NewModel(s.theme, s.prompt, s.options), s.theme, s.in, s.out, s.opts...)
      if err != nil {

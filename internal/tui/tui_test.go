@@ -88,7 +88,10 @@ func TestRun_NotTerminal(t *testing.T) {
 
 	var out bytes.Buffer
 	if _, err := tui.Run(model{}, tokens.MonochromeTheme(), r, &out); !errors.Is(err, components.ErrNotTerminal) {
-		t.Fatalf("Run() error = %v, want ErrNotTerminal", err)
+		t.Fatalf("Run() with piped input: error = %v, want ErrNotTerminal", err)
+	}
+	if _, err := tui.Run(model{}, tokens.MonochromeTheme(), strings.NewReader(""), w); !errors.Is(err, components.ErrNotTerminal) {
+		t.Fatalf("Run() with piped output: error = %v, want ErrNotTerminal", err)
 	}
 	if out.Len() != 0 {
 		t.Fatalf("unexpected output: %q", out.String())

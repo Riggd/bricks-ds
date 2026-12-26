@@ -14,8 +14,8 @@ import (
 )
 
 var (
-	// ErrNotTerminal is returned by Run when input is not an interactive
-	// terminal, for example when stdin is piped. It is components.ErrNotTerminal.
+	// ErrNotTerminal is returned by Run when stdin or stderr is not a
+	// terminal, for example because it is redirected. It is components.ErrNotTerminal.
 	ErrNotTerminal = components.ErrNotTerminal
 	// ErrCancelled is returned by Run when the user cancels input (for example, Ctrl+C or Esc).
 	// It is components.ErrCancelled.

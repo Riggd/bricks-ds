@@ -27,14 +27,17 @@ type Interactive interface {
 // Run runs m as a standalone program until the user finishes, and returns the
 // final model. A nil out means os.Stderr. opts are applied last.
 //
-// It returns components.ErrNotTerminal, without writing anything, if in is a
-// file that is not a terminal, and components.ErrCancelled if the user cancels.
+// It returns components.ErrNotTerminal, without writing anything, if in or out is
+// a file that is not a terminal, and components.ErrCancelled if the user cancels.
 func Run[M Interactive](m M, theme tokens.Theme, in io.Reader, out io.Writer, opts ...tea.ProgramOption) (M, error) {
 	if f, ok := in.(*os.File); ok && !IsTerminal(f) {
 		return m, components.ErrNotTerminal
 	}
 	if out == nil {
 		out = os.Stderr
+	}
+	if f, ok := out.(*os.File); ok && !IsTerminal(f) {
+		return m, components.ErrNotTerminal
 	}
 
 	programOpts := append([]tea.ProgramOption{

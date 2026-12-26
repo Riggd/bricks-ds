@@ -40,7 +40,7 @@ The token system ensures visual consistency across the application.
 *   **Table** (`table`): Static table rendering and interactive row selection with theme-aware styling.
 *   **Badge** (`badge`): Semantic status badge (`default`, `primary`, `accent`, `success`, `warning`, `error`) with optional prefix and compact mode.
 
-All interactive components return the same errors, defined in `pkg/components`, when the user cancels or input is not a terminal:
+All interactive components return the same errors, defined in `pkg/components`, when the user cancels or stdin or stderr is not a terminal:
 
 ```go
 if errors.Is(err, components.ErrCancelled) {

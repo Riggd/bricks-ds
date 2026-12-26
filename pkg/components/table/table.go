@@ -28,8 +28,8 @@ const (
 var (
 	// ErrNoRows is returned by Run when the table has no rows to select from.
 	ErrNoRows = errors.New("no rows to select from")
-	// ErrNotTerminal is returned by Run when input is not an interactive
-	// terminal, for example when stdin is piped. It is components.ErrNotTerminal.
+	// ErrNotTerminal is returned by Run when stdin or stderr is not a
+	// terminal, for example because it is redirected. It is components.ErrNotTerminal.
 	ErrNotTerminal = components.ErrNotTerminal
 	// ErrCancelled is returned by Run when the user cancels selection (for example, Ctrl+C or Esc).
 	// It is components.ErrCancelled.
