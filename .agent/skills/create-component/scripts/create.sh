@@ -8,16 +8,28 @@ if [ -z "$NAME" ]; then
 	exit 1
 fi
 
-# Normalize to lowercase snake_case for Go package, directory, and file names.
-PKG_NAME=$(printf '%s' "$NAME" | tr '[:upper:]' '[:lower:]' | tr ' -' '__' | tr -s '_' | sed 's/^_//;s/_$//')
+# Go package names use neither underscores nor hyphens, so keep the word
+# boundaries only for the PascalCase names of exported Go types.
+WORDS=$(printf '%s' "$NAME" | tr '[:upper:]' '[:lower:]' | tr ' -' '__')
+PKG_NAME=$(printf '%s' "$WORDS" | tr -d '_')
+STRUCT_NAME=$(printf '%s' "$WORDS" | awk -F'_' '{for (i=1; i<=NF; i++) if ($i != "") printf "%s%s", toupper(substr($i,1,1)), substr($i,2)}')
 
-if ! printf '%s' "$PKG_NAME" | grep -Eq '^[a-z][a-z0-9_]*$'; then
+if ! printf '%s' "$PKG_NAME" | grep -Eq '^[a-z][a-z0-9]*$'; then
 	echo "Error: Component name '$NAME' must produce a valid Go package name (letters, digits, hyphens, or underscores, starting with a letter)." >&2
 	exit 1
 fi
 
-# Convert snake_case to PascalCase for exported Go struct/type names.
-STRUCT_NAME=$(printf '%s' "$PKG_NAME" | awk -F'_' '{for (i=1; i<=NF; i++) if ($i != "") printf "%s%s", toupper(substr($i,1,1)), substr($i,2)}')
+case "$PKG_NAME" in
+break | case | chan | const | continue | default | defer | else | fallthrough | for | func | go | goto | if | import | interface | map | package | range | return | select | struct | switch | type | var)
+	echo "Error: Component name '$NAME' is a Go keyword and cannot be a package name." >&2
+	exit 1
+	;;
+# The generated files import these packages, or Go reserves the name.
+init | main | testing | testutil | tokens)
+	echo "Error: Component name '$NAME' conflicts with a name that the generated code needs." >&2
+	exit 1
+	;;
+esac
 
 BASE_DIR="pkg/components/${PKG_NAME}"
 EXAMPLES_DIR="${BASE_DIR}/examples"
@@ -36,38 +48,52 @@ cat > "${BASE_DIR}/${PKG_NAME}.go" <<EOF
 package ${PKG_NAME}
 
 import (
-	"errors"
 	"io"
 	"os"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
+	"github.com/riggd/bricks-ds/internal/tui"
+	"github.com/riggd/bricks-ds/pkg/components"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 
-// ErrCancelled is returned when the user cancels interaction (e.g. via Ctrl+C).
-var ErrCancelled = errors.New("${PKG_NAME} cancelled")
+var (
+	// ErrNotTerminal is returned by Run when stdin or stderr is not a
+	// terminal, for example because it is redirected. It is components.ErrNotTerminal.
+	ErrNotTerminal = components.ErrNotTerminal
+	// ErrCancelled is returned by Run when the user cancels interaction (e.g. via Ctrl+C).
+	// It is components.ErrCancelled.
+	ErrCancelled = components.ErrCancelled
+)
 
-// ${STRUCT_NAME}Variant defines the visual style of the ${PKG_NAME} component.
-type ${STRUCT_NAME}Variant string
+// Variant defines the visual style of the ${PKG_NAME} component.
+type Variant string
 
 const (
 	// VariantDefault is the default visual style for ${STRUCT_NAME}.
-	VariantDefault ${STRUCT_NAME}Variant = "default"
+	VariantDefault Variant = "default"
 )
 
+// DoneMsg is sent by Model when the user completes the interaction.
+type DoneMsg struct{}
+
+// CancelledMsg is sent by Model when the user cancels the interaction (e.g. via Ctrl+C).
+type CancelledMsg struct{}
+
 // Model is the embeddable Bubble Tea v2 model for ${PKG_NAME}.
+//
+// Model sends DoneMsg or CancelledMsg once the user finishes, and then ignores
+// further input. It never quits the program; that is up to the parent.
 type Model struct {
 	theme     tokens.Theme
-	variant   ${STRUCT_NAME}Variant
+	variant   Variant
 	label     string
 	done      bool
 	cancelled bool
 }
 
 // NewModel creates a new embeddable ${PKG_NAME} Bubble Tea v2 model.
-func NewModel(theme tokens.Theme, variant ${STRUCT_NAME}Variant) Model {
+func NewModel(theme tokens.Theme, variant Variant) Model {
 	if variant == "" {
 		variant = VariantDefault
 	}
@@ -85,18 +111,22 @@ func (m Model) Init() tea.Cmd {
 
 // Update implements tea.Model.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.done || m.cancelled {
+		return m, nil
+	}
+
 	switch msg := msg.(type) {
 	case tea.InterruptMsg:
 		m.cancelled = true
-		return m, tea.Quit
+		return m, tui.Send(CancelledMsg{})
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "ctrl+c":
 			m.cancelled = true
-			return m, tea.Quit
+			return m, tui.Send(CancelledMsg{})
 		case "enter", "q":
 			m.done = true
-			return m, tea.Quit
+			return m, tui.Send(DoneMsg{})
 		}
 	}
 	return m, nil
@@ -104,11 +134,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 // View implements tea.Model.
 func (m Model) View() tea.View {
-	style := lipgloss.NewStyle()
-	if m.theme.IsColor && m.theme.Primary != "" {
-		style = style.Foreground(lipgloss.Color(m.theme.Primary))
-	}
-	return tea.NewView(style.Render(m.label))
+	return tea.NewView(tui.StyleFor(m.theme, m.theme.Primary).Render(m.label))
 }
 
 // Done reports whether the model completed normally.
@@ -127,19 +153,20 @@ func (m Model) Theme() tokens.Theme {
 }
 
 // Variant returns the configured component variant.
-func (m Model) Variant() ${STRUCT_NAME}Variant {
+func (m Model) Variant() Variant {
 	return m.variant
 }
 
 // ${STRUCT_NAME} is the standalone wrapper around Model.
 type ${STRUCT_NAME} struct {
-	model Model
-	in    io.Reader
-	out   io.Writer
+	model       Model
+	in          io.Reader
+	out         io.Writer
+	programOpts []tea.ProgramOption
 }
 
 // New creates a new standalone ${PKG_NAME} component defaulting UI output to os.Stderr.
-func New(theme tokens.Theme, variant ${STRUCT_NAME}Variant) *${STRUCT_NAME} {
+func New(theme tokens.Theme, variant Variant) *${STRUCT_NAME} {
 	return &${STRUCT_NAME}{
 		model: NewModel(theme, variant),
 		in:    os.Stdin,
@@ -172,38 +199,11 @@ func (c *${STRUCT_NAME}) Render() string {
 }
 
 // Run executes the ${PKG_NAME} component as a standalone Bubble Tea v2 program.
+// It returns ErrNotTerminal or ErrCancelled when it cannot be completed.
 func (c *${STRUCT_NAME}) Run() error {
-	p := tea.NewProgram(
-		c.model,
-		tea.WithInput(c.in),
-		tea.WithOutput(c.out),
-		colorProfileOption(c.model.theme),
-	)
-
-	finalModel, err := p.Run()
-	if errors.Is(err, tea.ErrInterrupted) {
-		return ErrCancelled
-	}
-	if err != nil {
-		return err
-	}
-	if m, ok := finalModel.(Model); ok {
-		c.model = m
-		if m.Cancelled() {
-			return ErrCancelled
-		}
-	}
-	return nil
-}
-
-func colorProfileOption(theme tokens.Theme) tea.ProgramOption {
-	if !theme.IsColor {
-		return tea.WithColorProfile(colorprofile.ASCII)
-	}
-	if os.Getenv("NO_COLOR") != "" {
-		return tea.WithColorProfile(colorprofile.TrueColor)
-	}
-	return func(*tea.Program) {}
+	final, err := tui.Run(c.model, c.model.theme, c.in, c.out, c.programOpts...)
+	c.model = final
+	return err
 }
 EOF
 
@@ -218,7 +218,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/riggd/bricks-ds/pkg/components/${PKG_NAME}"
-	"github.com/riggd/bricks-ds/pkg/testutil"
+	"github.com/riggd/bricks-ds/internal/testutil"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 
@@ -249,20 +249,20 @@ func TestModelUpdateAndCancel(t *testing.T) {
 	if !doneModel.Done() || doneModel.Cancelled() {
 		t.Fatalf("expected Done=true, Cancelled=false, got %+v", doneModel)
 	}
-	testutil.AssertQuitCmd(t, cmd)
+	testutil.AssertMsg(t, cmd, ${PKG_NAME}.DoneMsg{})
 
 	cancelled, cancelCmd := testutil.StepModel(m, testutil.CtrlKey('c'))
 	cancelledModel := cancelled.(${PKG_NAME}.Model)
 	if !cancelledModel.Cancelled() || cancelledModel.Done() {
 		t.Fatalf("expected Cancelled=true, Done=false, got %+v", cancelledModel)
 	}
-	testutil.AssertQuitCmd(t, cancelCmd)
+	testutil.AssertMsg(t, cancelCmd, ${PKG_NAME}.CancelledMsg{})
 
 	interrupted, interruptCmd := testutil.StepModel(m, tea.InterruptMsg{})
 	if !interrupted.(${PKG_NAME}.Model).Cancelled() {
 		t.Fatal("expected InterruptMsg to mark model cancelled")
 	}
-	testutil.AssertQuitCmd(t, interruptCmd)
+	testutil.AssertMsg(t, interruptCmd, ${PKG_NAME}.CancelledMsg{})
 }
 
 func TestMonochromeNoANSI(t *testing.T) {
@@ -271,21 +271,25 @@ func TestMonochromeNoANSI(t *testing.T) {
 }
 
 func TestProgramRun(t *testing.T) {
-	m := ${PKG_NAME}.NewModel(tokens.MonochromeTheme(), ${PKG_NAME}.VariantDefault)
-	finalModel, out, err := testutil.RunModel(t.Context(), m, "\r")
-	if err != nil {
-		t.Fatalf("RunModel() error = %v", err)
+	h := testutil.NewProgramHarness()
+	h.WriteString("\r")
+	c := ${PKG_NAME}.New(tokens.MonochromeTheme(), ${PKG_NAME}.VariantDefault)
+	c.SetInput(h.In)
+	c.SetOutput(h.Out)
+	c.SetProgramOptions(tea.WithWindowSize(testutil.DefaultWidth, testutil.DefaultHeight))
+	if err := c.Run(); err != nil {
+		t.Fatalf("Run() error = %v", err)
 	}
-	if !finalModel.(${PKG_NAME}.Model).Done() {
+	if !c.Model().Done() {
 		t.Fatal("expected model to complete on Enter")
 	}
-	if !strings.Contains(out, "${STRUCT_NAME}") {
-		t.Fatalf("expected output to contain %q, got %q", "${STRUCT_NAME}", out)
+	if !strings.Contains(h.Output(), "${STRUCT_NAME}") {
+		t.Fatalf("expected output to contain %q, got %q", "${STRUCT_NAME}", h.Output())
 	}
 
-	h := testutil.NewProgramHarness()
+	h = testutil.NewProgramHarness()
 	h.WriteString("\x03")
-	c := ${PKG_NAME}.New(tokens.MonochromeTheme(), ${PKG_NAME}.VariantDefault)
+	c = ${PKG_NAME}.New(tokens.MonochromeTheme(), ${PKG_NAME}.VariantDefault)
 	c.SetInput(h.In)
 	c.SetOutput(h.Out)
 	if err := c.Run(); !errors.Is(err, ${PKG_NAME}.ErrCancelled) {
@@ -298,7 +302,12 @@ EOF
 cat > "${BASE_DIR}/export_test.go" <<EOF
 package ${PKG_NAME}
 
-// Export internal fields for white-box testing if necessary.
+import tea "charm.land/bubbletea/v2"
+
+// SetProgramOptions sets additional tea.ProgramOption values for testing.
+func (c *${STRUCT_NAME}) SetProgramOptions(opts ...tea.ProgramOption) {
+	c.programOpts = opts
+}
 EOF
 
 # 4. Example
@@ -315,7 +324,7 @@ import (
 )
 
 func main() {
-	theme := tokens.Load(false)
+	theme := tokens.LoadFromTerminal(false)
 	c := ${PKG_NAME}.New(theme, ${PKG_NAME}.VariantDefault)
 
 	if err := c.Run(); err != nil {

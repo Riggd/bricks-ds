@@ -1,13 +1,16 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { execFileSync, spawnSync } = require('node:child_process');
+const { execFile, execFileSync, spawnSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
+const https = require('node:https');
+const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
-const { afterEach, describe, it } = require('node:test');
+const { after, afterEach, before, describe, it } = require('node:test');
+const { promisify } = require('node:util');
 const zlib = require('node:zlib');
 
 const {
@@ -19,6 +22,7 @@ const {
   parseChecksums,
   getExpectedChecksum,
   verifyChecksum,
+  getProxy,
   extractTarGzFallback,
   install,
 } = require('./install');
@@ -462,6 +466,193 @@ describe('end-to-end install integration', () => {
     } finally {
       await srv.close();
     }
+  });
+});
+
+describe('getProxy', () => {
+  const target = new URL('https://github.com/x');
+  const proxyFor = (env, url = target) => getProxy(url, env)?.href ?? null;
+
+  it('reads proxy settings from npm and the environment', () => {
+    assert.equal(proxyFor({}), null);
+    assert.equal(proxyFor({ HTTPS_PROXY: 'http://env:1' }), 'http://env:1/');
+    assert.equal(proxyFor({ https_proxy: 'env:1' }), 'http://env:1/');
+    assert.equal(
+      proxyFor({ npm_config_https_proxy: 'http://npm:1', HTTPS_PROXY: 'http://env:1' }),
+      'http://npm:1/'
+    );
+    assert.equal(proxyFor({ npm_config_proxy: 'http://npm:1' }), 'http://npm:1/');
+    assert.equal(proxyFor({ HTTPS_PROXY: 'http://env:1' }, new URL('http://github.com/x')), null);
+  });
+
+  it('honors NO_PROXY', () => {
+    const bypassed = (NO_PROXY, url) =>
+      proxyFor({ HTTPS_PROXY: 'http://env:1', NO_PROXY }, url) === null;
+
+    for (const list of ['*', 'github.com', 'a.com, GitHub.com', '.github.com', 'github.com:443']) {
+      assert.ok(bypassed(list), list);
+    }
+    assert.ok(bypassed('github.com', new URL('https://api.github.com/x')));
+    assert.ok(bypassed('*.github.com', new URL('https://api.github.com/x')));
+    assert.ok(bypassed('::1', new URL('https://[::1]/x')));
+    for (const list of ['', 'hub.com', 'github.com:8443', 'api.github.com', '::1']) {
+      assert.ok(!bypassed(list), list);
+    }
+  });
+
+  it('rejects unusable proxies without printing their password', () => {
+    assert.throws(() => proxyFor({ HTTPS_PROXY: 'socks5://u:hunter2@p:1' }), (err) => {
+      assert.match(err.message, /Unsupported proxy protocol "socks5:"/);
+      assert.doesNotMatch(err.message, /hunter2/);
+      return true;
+    });
+    assert.throws(() => proxyFor({ HTTPS_PROXY: 'http://u:hunter2@p:bad' }), (err) => {
+      assert.match(err.message, /not a valid URL/);
+      assert.doesNotMatch(err.message, /hunter2/);
+      return true;
+    });
+  });
+});
+
+describe('HTTPS downloads', () => {
+  const testdata = path.join(__dirname, 'testdata');
+  let httpHits = 0;
+  let connects = [];
+  let httpServer;
+  let httpsServer;
+  let proxyServer;
+  let proxyPort;
+  let baseUrl;
+
+  const listen = (server) =>
+    new Promise((resolve) => {
+      server.listen(0, '127.0.0.1', () => resolve(server.address().port));
+    });
+
+  // Fetches in a child process, because Node reads the extra CA at startup.
+  async function fetchInChild(urlPath, env = {}) {
+    connects = [];
+    const script =
+      "require('./install').fetchText(process.argv[1], { timeoutMs: 5000 })" +
+      '.then((t) => console.log(t), (e) => { console.error(e.message); process.exit(1); })';
+    const cleanEnv = Object.fromEntries(
+      Object.entries(process.env).filter(([name]) => !/proxy/i.test(name))
+    );
+    try {
+      const { stdout } = await promisify(execFile)(
+        process.execPath,
+        ['-e', script, `${baseUrl}${urlPath}`],
+        {
+          cwd: __dirname,
+          timeout: 20_000,
+          env: {
+            ...cleanEnv,
+            NODE_EXTRA_CA_CERTS: path.join(testdata, 'localhost.crt'),
+            ...env,
+          },
+        }
+      );
+      return { ok: true, output: stdout.trim() };
+    } catch (err) {
+      return { ok: false, output: String(err.stderr).trim() };
+    }
+  }
+
+  before(async () => {
+    httpServer = http.createServer((req, res) => {
+      httpHits += 1;
+      res.end('insecure');
+    });
+    const httpPort = await listen(httpServer);
+
+    httpsServer = https.createServer(
+      {
+        key: fs.readFileSync(path.join(testdata, 'localhost.key')),
+        cert: fs.readFileSync(path.join(testdata, 'localhost.crt')),
+      },
+      (req, res) => {
+        const redirects = {
+          '/downgrade': `http://127.0.0.1:${httpPort}/`,
+          '/secure-redirect': '/ok',
+        };
+        if (redirects[req.url]) {
+          res.writeHead(302, { Location: redirects[req.url] });
+          res.end();
+          return;
+        }
+        res.end('secure');
+      }
+    );
+    baseUrl = `https://localhost:${await listen(httpsServer)}`;
+
+    proxyServer = http.createServer();
+    proxyServer.on('connect', (req, client, head) => {
+      connects.push({ target: req.url, auth: req.headers['proxy-authorization'] });
+      client.on('error', () => {});
+      if (req.headers['proxy-authorization'] === undefined) {
+        client.end('HTTP/1.1 407 Proxy Authentication Required\r\n\r\n');
+        return;
+      }
+      const upstream = net.connect(Number(req.url.split(':')[1]), '127.0.0.1', () => {
+        client.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+        upstream.write(head);
+        upstream.pipe(client).pipe(upstream);
+      });
+      upstream.on('error', () => client.destroy());
+    });
+    proxyPort = await listen(proxyServer);
+  });
+
+  after(() => {
+    for (const server of [httpServer, httpsServer, proxyServer]) {
+      server.close();
+    }
+  });
+
+  it('follows HTTPS redirects but refuses a downgrade to HTTP', async () => {
+    assert.deepEqual(await fetchInChild('/secure-redirect'), { ok: true, output: 'secure' });
+
+    const downgrade = await fetchInChild('/downgrade');
+    assert.equal(downgrade.ok, false);
+    assert.match(downgrade.output, /Refusing insecure redirect/);
+    assert.equal(httpHits, 0);
+  });
+
+  it('tunnels every request through an authenticated proxy', async () => {
+    const result = await fetchInChild('/secure-redirect', {
+      HTTPS_PROXY: `http://us%40er:p%3Ass@127.0.0.1:${proxyPort}`,
+    });
+    assert.deepEqual(result, { ok: true, output: 'secure' });
+
+    const expected = {
+      target: new URL(baseUrl).host,
+      auth: `Basic ${Buffer.from('us@er:p:ss').toString('base64')}`,
+    };
+    assert.deepEqual(connects, [expected, expected]);
+  });
+
+  it('connects directly to hosts in NO_PROXY', async () => {
+    const result = await fetchInChild('/ok', {
+      HTTPS_PROXY: `http://127.0.0.1:${proxyPort}`,
+      NO_PROXY: 'localhost',
+    });
+    assert.deepEqual(result, { ok: true, output: 'secure' });
+    assert.deepEqual(connects, []);
+  });
+
+  it('reports a proxy that refuses the connection', async () => {
+    const result = await fetchInChild('/ok', { HTTPS_PROXY: `http://127.0.0.1:${proxyPort}` });
+    assert.equal(result.ok, false);
+    assert.match(result.output, /through proxy 127\.0\.0\.1:\d+: HTTP 407/);
+  });
+
+  it('still verifies the server certificate through a proxy', async () => {
+    const result = await fetchInChild('/ok', {
+      HTTPS_PROXY: `http://u:p@127.0.0.1:${proxyPort}`,
+      NODE_EXTRA_CA_CERTS: '',
+    });
+    assert.equal(result.ok, false);
+    assert.match(result.output, /self.signed certificate/);
   });
 });
 

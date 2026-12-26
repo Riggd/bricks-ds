@@ -1,40 +1,51 @@
-package text_input
+package textinput
 
 import (
-	"errors"
-	"image/color"
 	"io"
 	"os"
 	"strings"
 
-	"charm.land/bubbles/v2/textinput"
+	bubblestextinput "charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
+	"github.com/riggd/bricks-ds/internal/tui"
+	"github.com/riggd/bricks-ds/pkg/components"
 	"github.com/riggd/bricks-ds/pkg/tokens"
-	"golang.org/x/term"
 )
 
 var (
-	// ErrNotTerminal is returned by Run when input is not an interactive
-	// terminal, for example when stdin is piped.
-	ErrNotTerminal = errors.New("input is not a terminal")
+	// ErrNotTerminal is returned by Run when stdin or stderr is not a
+	// terminal, for example because it is redirected. It is components.ErrNotTerminal.
+	ErrNotTerminal = components.ErrNotTerminal
 	// ErrCancelled is returned by Run when the user cancels input (for example, Ctrl+C or Esc).
-	ErrCancelled = errors.New("cancelled")
+	// It is components.ErrCancelled.
+	ErrCancelled = components.ErrCancelled
+)
+
+// EchoMode controls how typed text is displayed.
+type EchoMode int
+
+const (
+	// EchoNormal displays text as typed. This is the default.
+	EchoNormal EchoMode = iota
+	// EchoPassword displays a mask character in place of each character.
+	EchoPassword
+	// EchoNone displays nothing.
+	EchoNone
 )
 
 type options struct {
 	placeholder      string
 	defaultValue     string
 	charLimit        int
-	echoMode         textinput.EchoMode
+	echoMode         EchoMode
 	echoCharacter    rune
 	hasEchoCharacter bool
 	width            int
 	validate         func(string) error
 }
 
-// Option configures a text_input Model or TextInput.
+// Option configures a textinput Model or TextInput.
 type Option func(*options)
 
 // WithPlaceholder sets the placeholder text shown when the input is empty.
@@ -59,17 +70,17 @@ func WithCharLimit(limit int) Option {
 	}
 }
 
-// WithEchoMode sets the echo behavior (e.g. EchoNormal, EchoPassword, EchoNone).
-func WithEchoMode(mode textinput.EchoMode) Option {
+// WithEchoMode sets the echo behavior (EchoNormal, EchoPassword, or EchoNone).
+func WithEchoMode(mode EchoMode) Option {
 	return func(o *options) {
 		o.echoMode = mode
 	}
 }
 
-// WithPasswordMask masks typed characters with '*' using textinput.EchoPassword.
+// WithPasswordMask masks typed characters with '*' using EchoPassword.
 func WithPasswordMask() Option {
 	return func(o *options) {
-		o.echoMode = textinput.EchoPassword
+		o.echoMode = EchoPassword
 		if !o.hasEchoCharacter {
 			o.echoCharacter = '*'
 			o.hasEchoCharacter = true
@@ -85,7 +96,8 @@ func WithEchoCharacter(r rune) Option {
 	}
 }
 
-// WithWidth sets the display width of the text input field.
+// WithWidth sets the display width of the text input field. The field is
+// narrowed if it does not fit the terminal. By default it fills the terminal.
 func WithWidth(width int) Option {
 	return func(o *options) {
 		o.width = width
@@ -99,11 +111,28 @@ func WithValidate(fn func(string) error) Option {
 	}
 }
 
+// DoneMsg is sent by Model when the user submits valid input.
+type DoneMsg struct {
+	Value string // submitted text
+}
+
+// CancelledMsg is sent by Model when the user cancels input (for example, Ctrl+C or Esc).
+type CancelledMsg struct{}
+
 // Model is an embeddable Bubble Tea v2 text input model implementing tea.Model.
+//
+// Long values scroll, and the prompt and errors wrap, to fit the width of the
+// last tea.WindowSizeMsg passed to Update. A parent that gives the input only
+// part of the screen should forward a message with that part's width.
+//
+// Model sends DoneMsg or CancelledMsg once the user finishes, and then ignores
+// further input. It never quits the program; that is up to the parent.
 type Model struct {
 	theme     tokens.Theme
 	prompt    string
-	input     textinput.Model
+	input     bubblestextinput.Model
+	width     int // width set by WithWidth, or 0 to fill the available columns
+	maxWidth  int // available columns, or 0 if unknown
 	validate  func(string) error
 	err       error
 	done      bool
@@ -119,12 +148,19 @@ func NewModel(theme tokens.Theme, prompt string, opts ...Option) Model {
 		}
 	}
 
-	ti := textinput.New()
+	ti := bubblestextinput.New()
 	ti.SetVirtualCursor(false)
 	ti.SetStyles(stylesForTheme(theme))
 	ti.Placeholder = cfg.placeholder
 	ti.CharLimit = cfg.charLimit
-	ti.EchoMode = cfg.echoMode
+	switch cfg.echoMode {
+	case EchoPassword:
+		ti.EchoMode = bubblestextinput.EchoPassword
+	case EchoNone:
+		ti.EchoMode = bubblestextinput.EchoNone
+	default:
+		ti.EchoMode = bubblestextinput.EchoNormal
+	}
 	if cfg.hasEchoCharacter {
 		ti.EchoCharacter = cfg.echoCharacter
 	}
@@ -140,6 +176,7 @@ func NewModel(theme tokens.Theme, prompt string, opts ...Option) Model {
 		theme:    theme,
 		prompt:   prompt,
 		input:    ti,
+		width:    max(0, cfg.width),
 		validate: cfg.validate,
 	}
 }
@@ -156,17 +193,22 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.maxWidth = msg.Width
+		m.updateWidth()
+		return m, nil
+
 	case tea.InterruptMsg:
 		m.cancelled = true
 		m.input.Blur()
-		return m, tea.Quit
+		return m, tui.Send(CancelledMsg{})
 
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "ctrl+c", "esc":
 			m.cancelled = true
 			m.input.Blur()
-			return m, tea.Quit
+			return m, tui.Send(CancelledMsg{})
 
 		case "enter":
 			if m.validate != nil {
@@ -178,7 +220,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.err = nil
 			m.done = true
 			m.input.Blur()
-			return m, tea.Quit
+			return m, tui.Send(DoneMsg{Value: m.input.Value()})
 		}
 	}
 
@@ -196,22 +238,23 @@ func (m Model) View() tea.View {
 	var b strings.Builder
 	cursorYOffset := 0
 	if m.prompt != "" {
-		b.WriteString(styleFor(m.theme, m.theme.Primary).Render(m.prompt))
+		prompt := tui.Wrap(m.prompt, m.maxWidth)
+		b.WriteString(tui.StyleFor(m.theme, m.theme.Primary).Render(prompt))
 		b.WriteByte('\n')
-		cursorYOffset = strings.Count(m.prompt, "\n") + 1
+		cursorYOffset = lipgloss.Height(prompt)
 	}
 
 	b.WriteString(m.input.View())
 
 	if err := m.Err(); err != nil {
 		b.WriteByte('\n')
-		b.WriteString(styleFor(m.theme, m.theme.Error).Render(err.Error()))
+		b.WriteString(tui.StyleFor(m.theme, m.theme.Error).Render(tui.Wrap(err.Error(), m.maxWidth)))
 	}
 
 	v := tea.NewView(b.String())
 	if !m.done && !m.cancelled {
 		if c := m.input.Cursor(); c != nil {
-			c.Position.Y += cursorYOffset
+			c.Y += cursorYOffset
 			if !m.theme.IsColor {
 				c.Color = lipgloss.NoColor{}
 			}
@@ -219,6 +262,26 @@ func (m Model) View() tea.View {
 		}
 	}
 	return v
+}
+
+// updateWidth fits the input field to the configured width and to the available
+// columns, keeping the cursor visible.
+func (m *Model) updateWidth() {
+	width := m.width
+	if m.maxWidth > 0 {
+		// The field is preceded by its prompt and followed by a cell for the cursor.
+		available := max(1, m.maxWidth-lipgloss.Width(m.input.Prompt)-1)
+		if width == 0 || width > available {
+			width = available
+		}
+	}
+	m.input.SetWidth(width)
+
+	// SetWidth keeps the previously visible range, which is only recalculated
+	// when the cursor leaves it.
+	pos := m.input.Position()
+	m.input.CursorEnd()
+	m.input.SetCursor(pos)
 }
 
 // Value returns the current text in the input field.
@@ -280,111 +343,32 @@ func (t *TextInput) Prompt() string {
 // Run starts the text input interaction and returns the submitted value.
 // It returns ErrNotTerminal or ErrCancelled when input cannot be completed.
 func (t *TextInput) Run() (string, error) {
-	if f, ok := t.in.(*os.File); ok {
-		if !term.IsTerminal(int(f.Fd())) {
-			return "", ErrNotTerminal
-		}
-	}
-
-	out := t.out
-	if out == nil {
-		out = os.Stderr
-	}
-
-	model := runModel{Model: NewModel(t.theme, t.prompt, t.opts...)}
-	programOpts := make([]tea.ProgramOption, 0, 3+len(t.programOpts))
-	programOpts = append(programOpts,
-		tea.WithInput(t.in),
-		tea.WithOutput(out),
-		colorProfileOption(t.theme),
-	)
-	programOpts = append(programOpts, t.programOpts...)
-
-	p := tea.NewProgram(model, programOpts...)
-	finalModel, err := p.Run()
-	if errors.Is(err, tea.ErrInterrupted) {
-		return "", ErrCancelled
-	}
+	model := NewModel(t.theme, t.prompt, t.opts...)
+	final, err := tui.Run(model, t.theme, t.in, t.out, t.programOpts...)
 	if err != nil {
 		return "", err
 	}
-
-	if rm, ok := finalModel.(runModel); ok {
-		if rm.Cancelled() || !rm.Done() {
-			return "", ErrCancelled
-		}
-		return rm.Value(), nil
-	}
-
-	return "", nil
+	return final.Value(), nil
 }
 
-// runModel wraps Model for standalone TextInput.Run execution so the final
-// cursor rests on the line immediately below the rendered input rather than
-// on the input line (where Bubble Tea's close-time EraseScreenBelow would
-// otherwise clear the line).
-type runModel struct {
-	Model
-}
-
-func (r runModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	updated, cmd := r.Model.Update(msg)
-	r.Model = updated.(Model)
-	return r, cmd
-}
-
-func (r runModel) View() tea.View {
-	v := r.Model.View()
-	if v.Content != "" && !strings.HasSuffix(v.Content, "\n") {
-		v.Content += "\n"
-	}
-	return v
-}
-
-func stylesForTheme(theme tokens.Theme) textinput.Styles {
-	return textinput.Styles{
-		Focused: textinput.StyleState{
-			Text:        styleFor(theme, theme.Text),
-			Placeholder: styleFor(theme, theme.Secondary),
-			Suggestion:  styleFor(theme, theme.Secondary),
-			Prompt:      styleFor(theme, theme.Primary),
+func stylesForTheme(theme tokens.Theme) bubblestextinput.Styles {
+	return bubblestextinput.Styles{
+		Focused: bubblestextinput.StyleState{
+			Text:        tui.StyleFor(theme, theme.Text),
+			Placeholder: tui.StyleFor(theme, theme.Secondary),
+			Suggestion:  tui.StyleFor(theme, theme.Secondary),
+			Prompt:      tui.StyleFor(theme, theme.Primary),
 		},
-		Blurred: textinput.StyleState{
-			Text:        styleFor(theme, theme.Text),
-			Placeholder: styleFor(theme, theme.Secondary),
-			Suggestion:  styleFor(theme, theme.Secondary),
-			Prompt:      styleFor(theme, theme.Secondary),
+		Blurred: bubblestextinput.StyleState{
+			Text:        tui.StyleFor(theme, theme.Text),
+			Placeholder: tui.StyleFor(theme, theme.Secondary),
+			Suggestion:  tui.StyleFor(theme, theme.Secondary),
+			Prompt:      tui.StyleFor(theme, theme.Secondary),
 		},
-		Cursor: textinput.CursorStyle{
-			Color: colorFor(theme, theme.Primary),
+		Cursor: bubblestextinput.CursorStyle{
+			Color: tui.ColorFor(theme, theme.Primary),
 			Shape: tea.CursorBar,
 			Blink: true,
 		},
 	}
-}
-
-func styleFor(theme tokens.Theme, hexColor string) lipgloss.Style {
-	s := lipgloss.NewStyle()
-	if theme.IsColor && hexColor != "" {
-		s = s.Foreground(lipgloss.Color(hexColor))
-	}
-	return s
-}
-
-func colorFor(theme tokens.Theme, hexColor string) color.Color {
-	if !theme.IsColor || hexColor == "" {
-		return lipgloss.NoColor{}
-	}
-	return lipgloss.Color(hexColor)
-}
-
-func colorProfileOption(theme tokens.Theme) tea.ProgramOption {
-	if !theme.IsColor {
-		return tea.WithColorProfile(colorprofile.ASCII)
-	}
-	if os.Getenv("NO_COLOR") != "" {
-		// Explicit --no-color=false override while NO_COLOR is set in env.
-		return tea.WithColorProfile(colorprofile.TrueColor)
-	}
-	return func(*tea.Program) {}
 }

@@ -5,13 +5,15 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/riggd/bricks-ds/internal/testutil"
 	"github.com/riggd/bricks-ds/pkg/components/confirm"
-	"github.com/riggd/bricks-ds/pkg/testutil"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 
@@ -225,7 +227,7 @@ func TestModel_Shortcuts(t *testing.T) {
 			if m.Confirmed() != tt.wantConfirm {
 				t.Fatalf("Confirmed() = %v, want %v", m.Confirmed(), tt.wantConfirm)
 			}
-			testutil.AssertQuitCmd(t, cmd)
+			testutil.AssertMsg(t, cmd, confirm.DoneMsg{Value: tt.wantValue})
 
 			// Further updates after Done are ignored
 			updated, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
@@ -247,7 +249,7 @@ func TestModel_Enter(t *testing.T) {
 			t.Fatalf("unexpected state after enter: done=%v cancelled=%v value=%v confirmed=%v",
 				m.Done(), m.Cancelled(), m.Value(), m.Confirmed())
 		}
-		testutil.AssertQuitCmd(t, cmd)
+		testutil.AssertMsg(t, cmd, confirm.DoneMsg{Value: false})
 	})
 
 	t.Run("navigate left then enter confirms true", func(t *testing.T) {
@@ -263,7 +265,7 @@ func TestModel_Enter(t *testing.T) {
 			t.Fatalf("unexpected state after left+enter: done=%v cancelled=%v value=%v confirmed=%v",
 				m.Done(), m.Cancelled(), m.Value(), m.Confirmed())
 		}
-		testutil.AssertQuitCmd(t, cmd)
+		testutil.AssertMsg(t, cmd, confirm.DoneMsg{Value: true})
 	})
 
 	t.Run("WithDefault true confirmed with enter", func(t *testing.T) {
@@ -275,7 +277,7 @@ func TestModel_Enter(t *testing.T) {
 			t.Fatalf("unexpected state after enter with default true: done=%v cancelled=%v value=%v confirmed=%v",
 				m.Done(), m.Cancelled(), m.Value(), m.Confirmed())
 		}
-		testutil.AssertQuitCmd(t, cmd)
+		testutil.AssertMsg(t, cmd, confirm.DoneMsg{Value: true})
 	})
 }
 
@@ -307,7 +309,7 @@ func TestModel_Cancellation(t *testing.T) {
 			if m.Value() {
 				t.Fatal("Value() = true, want false when cancelled")
 			}
-			testutil.AssertQuitCmd(t, cmd)
+			testutil.AssertMsg(t, cmd, confirm.CancelledMsg{})
 
 			// Further updates after Cancelled are ignored
 			updated, cmd = m.Update(testutil.KeyPress(tea.KeyEnter))
@@ -379,6 +381,60 @@ func TestModel_ViewMonochromeAndColor(t *testing.T) {
 		}
 		if cv.Cursor != nil {
 			t.Fatal("expected hidden cursor (Cursor=nil)")
+		}
+	}
+}
+
+func TestModel_PromptWraps(t *testing.T) {
+	prompt := "Delete the production database and all of its backups?"
+	var m tea.Model = confirm.NewModel(tokens.DefaultTheme(), prompt)
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 20, Height: 24})
+
+	content := ansi.Strip(m.View().Content)
+	for _, line := range strings.Split(content, "\n") {
+		if ansi.StringWidth(line) > 20 {
+			t.Fatalf("line is wider than 20 columns: %q", line)
+		}
+	}
+	text := strings.Join(strings.Fields(content), " ")
+	if want := prompt + " Yes > No"; text != want {
+		t.Fatalf("view text = %q, want %q", text, want)
+	}
+}
+
+// embedded is a parent program that finishes only when told to by its child.
+type embedded struct {
+	child confirm.Model
+	got   tea.Msg
+}
+
+func (e embedded) Init() tea.Cmd { return e.child.Init() }
+
+func (e embedded) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg.(type) {
+	case confirm.DoneMsg, confirm.CancelledMsg:
+		e.got = msg
+		return e, tea.Quit
+	}
+	updated, cmd := e.child.Update(msg)
+	e.child = updated.(confirm.Model)
+	return e, cmd
+}
+
+func (e embedded) View() tea.View { return e.child.View() }
+
+func TestModel_EmbeddedReportsToParent(t *testing.T) {
+	for input, want := range map[string]tea.Msg{
+		"\r":   confirm.DoneMsg{Value: true},
+		"\x03": confirm.CancelledMsg{},
+	} {
+		parent := embedded{child: confirm.NewModel(tokens.MonochromeTheme(), "OK?", confirm.WithDefault(true))}
+		final, _, err := testutil.RunModel(t.Context(), parent, input)
+		if err != nil {
+			t.Fatalf("input %q: %v", input, err)
+		}
+		if got := final.(embedded).got; !reflect.DeepEqual(got, want) {
+			t.Errorf("input %q: parent received %#v, want %#v", input, got, want)
 		}
 	}
 }
@@ -559,8 +615,8 @@ func TestRun_PipedInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer r.Close()
-	defer w.Close()
+	defer func() { _ = r.Close() }()
+	defer func() { _ = w.Close() }()
 
 	harness := testutil.NewTUIHarness()
 	c := confirm.New(tokens.MonochromeTheme(), "Proceed?")

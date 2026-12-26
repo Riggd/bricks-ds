@@ -6,10 +6,10 @@ import (
 	"strings"
 	"time"
 
-	bubblesprogress "charm.land/bubbles/v2/progress"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/riggd/bricks-ds/pkg/components/progress"
+	"github.com/riggd/bricks-ds/pkg/output"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 
@@ -47,12 +47,10 @@ func (m demoModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.percent = 1.0
 		}
 		return m, tea.Batch(m.bar.SetPercent(m.percent), tickStep())
-	case bubblesprogress.FrameMsg:
-		updated, cmd := m.bar.Update(msg)
-		m.bar = updated.(progress.Model)
-		return m, cmd
 	}
-	return m, nil
+	updated, cmd := m.bar.Update(msg)
+	m.bar = updated.(progress.Model)
+	return m, cmd
 }
 
 func (m demoModel) View() tea.View {
@@ -64,7 +62,7 @@ func (m demoModel) View() tea.View {
 }
 
 func main() {
-	theme := tokens.Load(false)
+	theme := tokens.LoadFromTerminal(false)
 
 	fmt.Fprintln(os.Stderr, "Progress Bar Showcase")
 	fmt.Fprintln(os.Stderr, "---------------------")
@@ -88,7 +86,7 @@ func main() {
 		progress.WithLabel("Solid fill    "),
 		progress.WithSolidFill(),
 	)
-	fmt.Fprintln(os.Stderr, solidBar.Render(0.75))
+	output.NewManager().PrintUI(solidBar.Render(0.75))
 
 	// 3. Animated Bubble Tea v2 Model embedded in a parent tea.Model.
 	m := demoModel{

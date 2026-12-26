@@ -124,26 +124,41 @@ func TestTheme_Colorize(t *testing.T) {
 	}
 }
 
+func TestTheme_ColorizeInvalidColor(t *testing.T) {
+	theme := tokens.DefaultTheme()
+	for _, hex := range []string{"", "#", "#FF", "#FFFF", "FFFFFF", "#GGGGGG", "#+12345", "#FFFFFFFF", "red"} {
+		if got := theme.Colorize("Hello", hex); got != "Hello" {
+			t.Errorf("Colorize(%q) = %q, want plain text", hex, got)
+		}
+	}
+	if short, long := theme.Colorize("Hello", "#fA0"), theme.Colorize("Hello", "#FFAA00"); short != long {
+		t.Errorf("Colorize with short hex = %q, want %q", short, long)
+	}
+}
+
 func TestHexToRGB(t *testing.T) {
 	tests := []struct {
 		name    string
 		hex     string
 		r, g, b uint8
+		ok      bool
 	}{
-		{"White", "#FFFFFF", 255, 255, 255},
-		{"Black", "#000000", 0, 0, 0},
-		{"Red", "#FF0000", 255, 0, 0},
-		{"Green", "#00FF00", 0, 255, 0},
-		{"Blue", "#0000FF", 0, 0, 255},
-		{"Invalid Length", "#FFF", 0, 0, 0},
-		{"No Hash", "FFFFFF", 0, 0, 0},
+		{"White", "#FFFFFF", 255, 255, 255, true},
+		{"Black", "#000000", 0, 0, 0, true},
+		{"Red", "#FF0000", 255, 0, 0, true},
+		{"Green", "#00FF00", 0, 255, 0, true},
+		{"Blue", "#0000FF", 0, 0, 255, true},
+		{"Short", "#18f", 17, 136, 255, true},
+		{"Invalid Length", "#FFFF", 0, 0, 0, false},
+		{"Invalid Digit", "#GG0000", 0, 0, 0, false},
+		{"No Hash", "FFFFFF", 0, 0, 0, false},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			r, g, b := tokens.HexToRGB(tt.hex)
-			if r != tt.r || g != tt.g || b != tt.b {
-				t.Errorf("HexToRGB(%q) = (%d, %d, %d), want (%d, %d, %d)", tt.hex, r, g, b, tt.r, tt.g, tt.b)
+			r, g, b, ok := tokens.HexToRGB(tt.hex)
+			if r != tt.r || g != tt.g || b != tt.b || ok != tt.ok {
+				t.Errorf("HexToRGB(%q) = (%d, %d, %d, %v), want (%d, %d, %d, %v)", tt.hex, r, g, b, ok, tt.r, tt.g, tt.b, tt.ok)
 			}
 		})
 	}

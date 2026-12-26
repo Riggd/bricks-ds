@@ -6,11 +6,13 @@ import (
 	"os"
 
 	"github.com/riggd/bricks-ds/pkg/components/table"
+	"github.com/riggd/bricks-ds/pkg/output"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 
 func main() {
-	theme := tokens.Load(false)
+	theme := tokens.LoadFromTerminal(false)
+	mgr := output.NewManager()
 
 	cols := []table.Column{
 		{Title: "ID", Width: 4},
@@ -29,7 +31,7 @@ func main() {
 	// Static non-interactive rendering written to os.Stderr.
 	staticTable := table.New(theme, cols, rows[:2], table.WithFocused(false))
 	fmt.Fprintln(os.Stderr, "Static summary:")
-	fmt.Fprintln(os.Stderr, staticTable.Render())
+	mgr.PrintUI(staticTable.Render())
 	fmt.Fprintln(os.Stderr)
 
 	// Interactive row selection written to os.Stderr.
@@ -45,8 +47,8 @@ func main() {
 		os.Exit(1)
 	}
 
-	fmt.Fprintf(os.Stderr, "\nSelected service: %s (%s)\n",
+	mgr.PrintUI(fmt.Sprintf("\nSelected service: %s (%s)",
 		theme.Colorize(selected[1], theme.Success),
 		selected[3],
-	)
+	))
 }

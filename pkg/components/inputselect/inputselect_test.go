@@ -1,17 +1,19 @@
-package input_select_test
+package inputselect_test
 
 import (
 	"context"
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/riggd/bricks-ds/pkg/components/input_select"
-	"github.com/riggd/bricks-ds/pkg/testutil"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/riggd/bricks-ds/internal/testutil"
+	"github.com/riggd/bricks-ds/pkg/components/inputselect"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 
@@ -22,7 +24,7 @@ func newTestContext(t *testing.T) context.Context {
 	return ctx
 }
 
-func configureTestSelector(t *testing.T, s *input_select.Selector, harness *testutil.TUIHarness) {
+func configureTestSelector(t *testing.T, s *inputselect.Selector, harness *testutil.TUIHarness) {
 	t.Helper()
 	s.SetInput(harness.In)
 	s.SetOutput(harness.Out)
@@ -35,7 +37,7 @@ func configureTestSelector(t *testing.T, s *input_select.Selector, harness *test
 
 func TestNew(t *testing.T) {
 	theme := tokens.DefaultTheme()
-	s := input_select.New(theme, "Prompt", []string{"A", "B"})
+	s := inputselect.New(theme, "Prompt", []string{"A", "B"})
 
 	if s == nil {
 		t.Fatal("New returned nil")
@@ -49,7 +51,7 @@ func TestNew(t *testing.T) {
 }
 
 func TestModel_Init(t *testing.T) {
-	m := input_select.NewModel(tokens.MonochromeTheme(), "Pick:", []string{"A", "B"})
+	m := inputselect.NewModel(tokens.MonochromeTheme(), "Pick:", []string{"A", "B"})
 	if cmd := m.Init(); cmd != nil {
 		t.Fatalf("expected nil Init cmd, got %v", cmd)
 	}
@@ -77,7 +79,7 @@ func TestModel_Init(t *testing.T) {
 }
 
 func TestModel_NavigationAndBounds(t *testing.T) {
-	m := input_select.NewModel(tokens.MonochromeTheme(), "Pick:", []string{"A", "B", "C"})
+	m := inputselect.NewModel(tokens.MonochromeTheme(), "Pick:", []string{"A", "B", "C"})
 
 	// Clamp at top
 	for _, msg := range []tea.KeyPressMsg{
@@ -85,7 +87,7 @@ func TestModel_NavigationAndBounds(t *testing.T) {
 		{Code: 'k', Text: "k"},
 	} {
 		updated, cmd := m.Update(msg)
-		m = updated.(input_select.Model)
+		m = updated.(inputselect.Model)
 		if cmd != nil {
 			t.Fatalf("unexpected cmd on clamped up: %v", cmd)
 		}
@@ -96,13 +98,13 @@ func TestModel_NavigationAndBounds(t *testing.T) {
 
 	// Move down with arrow and 'j'
 	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
-	m = updated.(input_select.Model)
+	m = updated.(inputselect.Model)
 	if cmd != nil || m.Index() != 1 || m.Selected() != "B" {
 		t.Fatalf("after KeyDown: index=%d selected=%q cmd=%v", m.Index(), m.Selected(), cmd)
 	}
 
 	updated, cmd = m.Update(tea.KeyPressMsg{Code: 'j', Text: "j"})
-	m = updated.(input_select.Model)
+	m = updated.(inputselect.Model)
 	if cmd != nil || m.Index() != 2 || m.Selected() != "C" {
 		t.Fatalf("after 'j': index=%d selected=%q cmd=%v", m.Index(), m.Selected(), cmd)
 	}
@@ -113,7 +115,7 @@ func TestModel_NavigationAndBounds(t *testing.T) {
 		{Code: 'j', Text: "j"},
 	} {
 		updated, cmd := m.Update(msg)
-		m = updated.(input_select.Model)
+		m = updated.(inputselect.Model)
 		if cmd != nil {
 			t.Fatalf("unexpected cmd on clamped down: %v", cmd)
 		}
@@ -124,26 +126,26 @@ func TestModel_NavigationAndBounds(t *testing.T) {
 
 	// Move back up with 'k' and KeyUp
 	updated, cmd = m.Update(tea.KeyPressMsg{Code: 'k', Text: "k"})
-	m = updated.(input_select.Model)
+	m = updated.(inputselect.Model)
 	if cmd != nil || m.Index() != 1 {
 		t.Fatalf("after 'k': index=%d cmd=%v", m.Index(), cmd)
 	}
 
 	updated, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
-	m = updated.(input_select.Model)
+	m = updated.(inputselect.Model)
 	if cmd != nil || m.Index() != 0 {
 		t.Fatalf("after KeyUp: index=%d cmd=%v", m.Index(), cmd)
 	}
 }
 
 func TestModel_Confirm(t *testing.T) {
-	m := input_select.NewModel(tokens.MonochromeTheme(), "Pick:", []string{"A", "B"})
+	m := inputselect.NewModel(tokens.MonochromeTheme(), "Pick:", []string{"A", "B"})
 
 	updated, _ := m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
-	m = updated.(input_select.Model)
+	m = updated.(inputselect.Model)
 
 	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	m = updated.(input_select.Model)
+	m = updated.(inputselect.Model)
 
 	if !m.Done() {
 		t.Fatal("Done() = false, want true")
@@ -154,16 +156,11 @@ func TestModel_Confirm(t *testing.T) {
 	if m.Selected() != "B" {
 		t.Fatalf("Selected() = %q, want %q", m.Selected(), "B")
 	}
-	if cmd == nil {
-		t.Fatal("expected quit command on Enter")
-	}
-	if _, ok := cmd().(tea.QuitMsg); !ok {
-		t.Fatalf("expected tea.QuitMsg, got %T", cmd())
-	}
+	testutil.AssertMsg(t, cmd, inputselect.DoneMsg{Index: 1, Value: "B"})
 
 	// Further updates after Done are ignored
 	updated, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
-	m = updated.(input_select.Model)
+	m = updated.(inputselect.Model)
 	if cmd != nil || m.Index() != 1 {
 		t.Fatalf("expected no-op after done, got index=%d cmd=%v", m.Index(), cmd)
 	}
@@ -181,9 +178,9 @@ func TestModel_Cancellation(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			m := input_select.NewModel(tokens.MonochromeTheme(), "Pick:", []string{"A", "B"})
+			m := inputselect.NewModel(tokens.MonochromeTheme(), "Pick:", []string{"A", "B"})
 			updated, cmd := m.Update(tt.msg)
-			m = updated.(input_select.Model)
+			m = updated.(inputselect.Model)
 
 			if !m.Cancelled() {
 				t.Fatal("Cancelled() = false, want true")
@@ -194,16 +191,11 @@ func TestModel_Cancellation(t *testing.T) {
 			if m.Selected() != "" {
 				t.Fatalf("Selected() = %q, want empty string", m.Selected())
 			}
-			if cmd == nil {
-				t.Fatal("expected quit command on cancel")
-			}
-			if _, ok := cmd().(tea.QuitMsg); !ok {
-				t.Fatalf("expected tea.QuitMsg, got %T", cmd())
-			}
+			testutil.AssertMsg(t, cmd, inputselect.CancelledMsg{})
 
 			// Further updates after Cancelled are ignored
 			updated, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-			m = updated.(input_select.Model)
+			m = updated.(inputselect.Model)
 			if cmd != nil || m.Done() {
 				t.Fatalf("expected no-op after cancel, got done=%v cmd=%v", m.Done(), cmd)
 			}
@@ -212,13 +204,13 @@ func TestModel_Cancellation(t *testing.T) {
 }
 
 func TestModel_EmptyOptions(t *testing.T) {
-	m := input_select.NewModel(tokens.MonochromeTheme(), "Pick:", nil)
+	m := inputselect.NewModel(tokens.MonochromeTheme(), "Pick:", nil)
 	if m.Selected() != "" {
 		t.Fatalf("Selected() = %q, want empty string", m.Selected())
 	}
 
 	updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-	m = updated.(input_select.Model)
+	m = updated.(inputselect.Model)
 	if cmd != nil || m.Done() {
 		t.Fatalf("expected Enter on empty options to be no-op, got done=%v cmd=%v", m.Done(), cmd)
 	}
@@ -230,13 +222,13 @@ func TestModel_EmptyOptions(t *testing.T) {
 }
 
 func TestModel_ViewMonochromeAndColor(t *testing.T) {
-	mono := input_select.NewModel(tokens.MonochromeTheme(), "Pick one:", []string{"Alpha", "Beta", "Gamma"})
+	mono := inputselect.NewModel(tokens.MonochromeTheme(), "Pick one:", []string{"Alpha", "Beta", "Gamma"})
 	v := mono.View()
 	if strings.Contains(v.Content, "\x1b[") {
 		t.Fatalf("unexpected ANSI escape in monochrome view: %q", v.Content)
 	}
 
-	want := "Pick one:\n> Alpha\n\n  Beta\n\n  Gamma"
+	want := "Pick one:\n> Alpha\n  Beta\n  Gamma"
 	if v.Content != want {
 		t.Fatalf("monochrome view mismatch:\ngot:  %q\nwant: %q", v.Content, want)
 	}
@@ -245,8 +237,8 @@ func TestModel_ViewMonochromeAndColor(t *testing.T) {
 	}
 
 	updated, _ := mono.Update(tea.KeyPressMsg{Code: 'j', Text: "j"})
-	mono = updated.(input_select.Model)
-	wantMoved := "Pick one:\n  Alpha\n\n> Beta\n\n  Gamma"
+	mono = updated.(inputselect.Model)
+	wantMoved := "Pick one:\n  Alpha\n> Beta\n  Gamma"
 	if got := mono.View().Content; got != wantMoved {
 		t.Fatalf("moved view mismatch:\ngot:  %q\nwant: %q", got, wantMoved)
 	}
@@ -256,7 +248,7 @@ func TestModel_ViewMonochromeAndColor(t *testing.T) {
 		tokens.ThemeForMode(tokens.ModeDark),
 		tokens.ThemeForMode(tokens.ModeLight),
 	} {
-		colored := input_select.NewModel(theme, "Pick one:", []string{"Alpha", "Beta"})
+		colored := inputselect.NewModel(theme, "Pick one:", []string{"Alpha", "Beta"})
 		cv := colored.View()
 		if !strings.Contains(cv.Content, "\x1b[") {
 			t.Fatalf("expected ANSI color codes for %s theme view: %q", theme.Mode, cv.Content)
@@ -276,6 +268,165 @@ func TestModel_ViewMonochromeAndColor(t *testing.T) {
 	}
 }
 
+func TestModel_ScrollsToFitHeight(t *testing.T) {
+	var options, multiline []string
+	for i := range 20 {
+		options = append(options, fmt.Sprintf("opt-%02d", i))
+		multiline = append(multiline, fmt.Sprintf("opt-%02d\ndetails", i))
+	}
+
+	for name, tc := range map[string]struct {
+		prompt  string
+		options []string
+	}{
+		"prompt":            {"Pick", options},
+		"no prompt":         {"", options},
+		"multi-line prompt": {"Pick\none", options},
+		"multi-line option": {"Pick", multiline},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var m tea.Model = inputselect.NewModel(tokens.MonochromeTheme(), tc.prompt, tc.options)
+			height := 0
+			check := func() {
+				t.Helper()
+				content := m.View().Content
+				if lines := strings.Count(content, "\n") + 1; height > 0 && lines > height {
+					t.Fatalf("view has %d lines, want at most %d:\n%s", lines, height, content)
+				}
+				want := fmt.Sprintf("> opt-%02d", m.(inputselect.Model).Index())
+				if !strings.Contains(content, want) {
+					t.Fatalf("selected option %q is not visible:\n%s", want, content)
+				}
+			}
+			resize := func(h int) {
+				t.Helper()
+				height = h
+				m, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: h})
+				check()
+			}
+
+			resize(8)
+			for range options {
+				m, _ = m.Update(testutil.KeyPress(tea.KeyDown))
+				check()
+			}
+			// Shrinking keeps the selection visible, growing fills the space again.
+			resize(5)
+			resize(50)
+			if content := m.View().Content; !strings.Contains(content, "opt-00") {
+				t.Fatalf("expected all options after growing:\n%s", content)
+			}
+			resize(6)
+			for range options {
+				m, _ = m.Update(testutil.KeyPress(tea.KeyUp))
+				check()
+			}
+		})
+	}
+}
+
+func TestModel_PromptWraps(t *testing.T) {
+	prompt := "Which of these environments should we deploy to?"
+	options := []string{"dev", "staging", "prod", "dr"}
+	var m tea.Model = inputselect.NewModel(tokens.DefaultTheme(), prompt, options)
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 20, Height: 5})
+	for range options {
+		lines := strings.Split(ansi.Strip(m.View().Content), "\n")
+		if len(lines) > 5 {
+			t.Fatalf("view has %d lines, want at most 5: %q", len(lines), lines)
+		}
+		for _, line := range lines {
+			if ansi.StringWidth(line) > 20 {
+				t.Fatalf("line is wider than 20 columns: %q", line)
+			}
+		}
+		text := strings.Join(strings.Fields(strings.Join(lines, " ")), " ")
+		if !strings.HasPrefix(text, prompt) {
+			t.Fatalf("view does not start with the whole prompt: %q", text)
+		}
+		if want := "> " + m.(inputselect.Model).Selected(); !strings.Contains(text, want) {
+			t.Fatalf("view is missing %q: %q", want, text)
+		}
+		m, _ = m.Update(testutil.KeyPress(tea.KeyDown))
+	}
+}
+
+func TestWithSelected(t *testing.T) {
+	options := []string{"A", "B", "C"}
+	for index, want := range map[int]string{0: "A", 1: "B", 2: "C", 3: "C", -1: "A"} {
+		m := inputselect.NewModel(tokens.MonochromeTheme(), "", options, nil, inputselect.WithSelected(index))
+		if m.Selected() != want || !strings.Contains(m.View().Content, "> "+want) {
+			t.Errorf("WithSelected(%d): Selected() = %q, want %q, view:\n%s", index, m.Selected(), want, m.View().Content)
+		}
+	}
+
+	empty := inputselect.NewModel(tokens.MonochromeTheme(), "", nil, inputselect.WithSelected(2))
+	if empty.Index() != 0 || empty.Selected() != "" {
+		t.Errorf("no options: Index() = %d, Selected() = %q", empty.Index(), empty.Selected())
+	}
+
+	// The preselected option is scrolled into view.
+	var m tea.Model = inputselect.NewModel(tokens.MonochromeTheme(), "", options, inputselect.WithSelected(2))
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 2})
+	if got, want := m.View().Content, "  B\n> C"; got != want {
+		t.Errorf("View() = %q, want %q", got, want)
+	}
+
+	harness := testutil.NewTUIHarness()
+	harness.WriteString("\r")
+	s := inputselect.New(tokens.MonochromeTheme(), "Pick", options, inputselect.WithSelected(1))
+	configureTestSelector(t, s, harness)
+	if got, err := s.Run(); err != nil || got != "B" {
+		t.Errorf("Run() = %q, %v, want %q", got, err, "B")
+	}
+}
+
+func TestModel_TinyHeightShowsSelection(t *testing.T) {
+	var m tea.Model = inputselect.NewModel(tokens.MonochromeTheme(), "Pick", []string{"A", "B", "C"})
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 1})
+	m, _ = m.Update(testutil.KeyPress(tea.KeyDown))
+	if got, want := m.View().Content, "Pick\n> B"; got != want {
+		t.Fatalf("View() = %q, want %q", got, want)
+	}
+}
+
+// embedded is a parent program that finishes only when told to by its child.
+type embedded struct {
+	child inputselect.Model
+	got   tea.Msg
+}
+
+func (e embedded) Init() tea.Cmd { return e.child.Init() }
+
+func (e embedded) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg.(type) {
+	case inputselect.DoneMsg, inputselect.CancelledMsg:
+		e.got = msg
+		return e, tea.Quit
+	}
+	updated, cmd := e.child.Update(msg)
+	e.child = updated.(inputselect.Model)
+	return e, cmd
+}
+
+func (e embedded) View() tea.View { return e.child.View() }
+
+func TestModel_EmbeddedReportsToParent(t *testing.T) {
+	for input, want := range map[string]tea.Msg{
+		"\r":   inputselect.DoneMsg{Index: 0, Value: "A"},
+		"\x03": inputselect.CancelledMsg{},
+	} {
+		parent := embedded{child: inputselect.NewModel(tokens.MonochromeTheme(), "Pick", []string{"A", "B"})}
+		final, _, err := testutil.RunModel(t.Context(), parent, input)
+		if err != nil {
+			t.Fatalf("input %q: %v", input, err)
+		}
+		if got := final.(embedded).got; !reflect.DeepEqual(got, want) {
+			t.Errorf("input %q: parent received %#v, want %#v", input, got, want)
+		}
+	}
+}
+
 func TestRun_Selection(t *testing.T) {
 	theme := tokens.MonochromeTheme()
 
@@ -283,7 +434,7 @@ func TestRun_Selection(t *testing.T) {
 	harness := testutil.NewTUIHarness()
 	harness.WriteInput([]byte{'\r'})
 
-	s := input_select.New(theme, "Prompt", []string{"Option 1", "Option 2"})
+	s := inputselect.New(theme, "Prompt", []string{"Option 1", "Option 2"})
 	configureTestSelector(t, s, harness)
 
 	choice, err := s.Run()
@@ -303,7 +454,7 @@ func TestRun_Navigation(t *testing.T) {
 	harness := testutil.NewTUIHarness()
 	harness.WriteInput([]byte("\x1b[B\r"))
 
-	s := input_select.New(theme, "Prompt", []string{"Option 1", "Option 2"})
+	s := inputselect.New(theme, "Prompt", []string{"Option 1", "Option 2"})
 	configureTestSelector(t, s, harness)
 
 	choice, err := s.Run()
@@ -322,7 +473,7 @@ func TestRun_VimNavigation(t *testing.T) {
 	harness := testutil.NewTUIHarness()
 	harness.WriteInput([]byte("jjk\r"))
 
-	s := input_select.New(theme, "Prompt", []string{"Option 1", "Option 2", "Option 3"})
+	s := inputselect.New(theme, "Prompt", []string{"Option 1", "Option 2", "Option 3"})
 	configureTestSelector(t, s, harness)
 
 	choice, err := s.Run()
@@ -342,7 +493,7 @@ func TestRun_NavigationBounds(t *testing.T) {
 	harness := testutil.NewTUIHarness()
 	harness.WriteInput([]byte("\x1b[A\r"))
 
-	s := input_select.New(theme, "Prompt", []string{"Option 1", "Option 2"})
+	s := inputselect.New(theme, "Prompt", []string{"Option 1", "Option 2"})
 	configureTestSelector(t, s, harness)
 
 	choice, err := s.Run()
@@ -362,11 +513,11 @@ func TestRun_Cancellation(t *testing.T) {
 	harness := testutil.NewTUIHarness()
 	harness.WriteInput([]byte{3})
 
-	s := input_select.New(theme, "Prompt", []string{"Option 1", "Option 2"})
+	s := inputselect.New(theme, "Prompt", []string{"Option 1", "Option 2"})
 	configureTestSelector(t, s, harness)
 
 	_, err := s.Run()
-	if !errors.Is(err, input_select.ErrCancelled) {
+	if !errors.Is(err, inputselect.ErrCancelled) {
 		t.Errorf("Expected ErrCancelled, got '%v'", err)
 	}
 }
@@ -377,11 +528,11 @@ func TestRun_EscCancellation(t *testing.T) {
 	harness := testutil.NewTUIHarness()
 	harness.WriteInput([]byte{27})
 
-	s := input_select.New(theme, "Prompt", []string{"Option 1", "Option 2"})
+	s := inputselect.New(theme, "Prompt", []string{"Option 1", "Option 2"})
 	configureTestSelector(t, s, harness)
 
 	_, err := s.Run()
-	if !errors.Is(err, input_select.ErrCancelled) {
+	if !errors.Is(err, inputselect.ErrCancelled) {
 		t.Errorf("Expected ErrCancelled, got '%v'", err)
 	}
 }
@@ -392,7 +543,7 @@ func TestRun_ReadError(t *testing.T) {
 	errReader := &testutil.ErroredReader{Err: fmt.Errorf("read error")}
 	harness := testutil.NewTUIHarness()
 
-	s := input_select.New(theme, "Prompt", []string{"A"})
+	s := inputselect.New(theme, "Prompt", []string{"A"})
 	s.SetInput(errReader)
 	s.SetOutput(harness.Out)
 	s.SetProgramOptions(
@@ -408,8 +559,8 @@ func TestRun_ReadError(t *testing.T) {
 }
 
 func TestRun_NoOptions(t *testing.T) {
-	s := input_select.New(tokens.MonochromeTheme(), "Prompt", nil)
-	if _, err := s.Run(); !errors.Is(err, input_select.ErrNoOptions) {
+	s := inputselect.New(tokens.MonochromeTheme(), "Prompt", nil)
+	if _, err := s.Run(); !errors.Is(err, inputselect.ErrNoOptions) {
 		t.Errorf("Expected ErrNoOptions, got '%v'", err)
 	}
 }
@@ -419,15 +570,15 @@ func TestRun_PipedInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer r.Close()
-	defer w.Close()
+	defer func() { _ = r.Close() }()
+	defer func() { _ = w.Close() }()
 
 	harness := testutil.NewTUIHarness()
-	s := input_select.New(tokens.MonochromeTheme(), "Prompt", []string{"A"})
+	s := inputselect.New(tokens.MonochromeTheme(), "Prompt", []string{"A"})
 	s.SetInput(r)
 	s.SetOutput(harness.Out)
 
-	if _, err := s.Run(); !errors.Is(err, input_select.ErrNotTerminal) {
+	if _, err := s.Run(); !errors.Is(err, inputselect.ErrNotTerminal) {
 		t.Errorf("Expected ErrNotTerminal, got '%v'", err)
 	}
 	if harness.Output() != "" {
@@ -442,7 +593,7 @@ func TestRun_NOColorOverrideAndMonochrome(t *testing.T) {
 		harness := testutil.NewTUIHarness()
 		harness.WriteInput([]byte{'\r'})
 
-		s := input_select.New(tokens.MonochromeTheme(), "Prompt", []string{"A", "B"})
+		s := inputselect.New(tokens.MonochromeTheme(), "Prompt", []string{"A", "B"})
 		configureTestSelector(t, s, harness)
 
 		if _, err := s.Run(); err != nil {
@@ -457,7 +608,7 @@ func TestRun_NOColorOverrideAndMonochrome(t *testing.T) {
 		harness := testutil.NewTUIHarness()
 		harness.WriteInput([]byte{'\r'})
 
-		s := input_select.New(tokens.DefaultTheme(), "Prompt", []string{"A", "B"})
+		s := inputselect.New(tokens.DefaultTheme(), "Prompt", []string{"A", "B"})
 		configureTestSelector(t, s, harness)
 
 		if _, err := s.Run(); err != nil {
@@ -473,14 +624,15 @@ func TestRun_NoGapAfterSelection(t *testing.T) {
 	harness := testutil.NewTUIHarness()
 	harness.WriteInput([]byte{'\r'})
 
-	s := input_select.New(tokens.MonochromeTheme(), "Prompt", []string{"A", "B"})
+	s := inputselect.New(tokens.MonochromeTheme(), "Prompt", []string{"A", "B"})
 	configureTestSelector(t, s, harness)
 
 	if _, err := s.Run(); err != nil {
 		t.Fatal(err)
 	}
 	normalized := strings.ReplaceAll(harness.Output(), "\r\n", "\n")
-	if !strings.Contains(normalized, "Prompt\n> A\n\n  B") && !strings.Contains(normalized, "Prompt\n> A\n\n\x1b[DB") {
+	// On Windows, the renderer moves the cursor instead of writing the indent.
+	if !strings.Contains(normalized, "Prompt\n> A\n  B") && !strings.Contains(normalized, "Prompt\n> A\n\x1b[DB") {
 		t.Fatalf("expected clean option spacing in output, got %q", harness.Output())
 	}
 	// After the last option ("B"), Bubble Tea must advance to the next line
@@ -504,7 +656,7 @@ func TestRun_NoGapAfterSelection(t *testing.T) {
 // ExampleNew demonstrates how to create a new Selector.
 func ExampleNew() {
 	theme := tokens.DefaultTheme()
-	s := input_select.New(theme, "Pick a fruit:", []string{"Apple", "Banana", "Cherry"})
+	s := inputselect.New(theme, "Pick a fruit:", []string{"Apple", "Banana", "Cherry"})
 
 	// Verify defaults (just for example purposes)
 	if s.GetPrompt() == "Pick a fruit:" {
@@ -514,8 +666,66 @@ func ExampleNew() {
 }
 
 func TestSelector_Prompt(t *testing.T) {
-	s := input_select.New(tokens.MonochromeTheme(), "Pick a fruit:", []string{"Apple"})
+	s := inputselect.New(tokens.MonochromeTheme(), "Pick a fruit:", []string{"Apple"})
 	if got := s.Prompt(); got != "Pick a fruit:" {
 		t.Fatalf("Prompt() = %q, want %q", got, "Pick a fruit:")
+	}
+}
+
+func TestModel_LongOptionsWrap(t *testing.T) {
+	options := []string{"team/service release-1", "team/service release-2", "short"}
+	var m tea.Model = inputselect.NewModel(tokens.MonochromeTheme(), "", options)
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 16, Height: 4})
+
+	view := func() string {
+		lines := strings.Split(m.View().Content, "\n")
+		for i := range lines {
+			lines[i] = strings.TrimRight(lines[i], " ")
+		}
+		return strings.Join(lines, "\n")
+	}
+	if got, want := view(), "> team/service\n  release-1\n  team/service\n  release-2"; got != want {
+		t.Errorf("view = %q, want %q", got, want)
+	}
+
+	// Showing the last option scrolls the first one away.
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnd})
+	if got, want := view(), "  team/service\n  release-2\n> short"; got != want {
+		t.Errorf("view after End = %q, want %q", got, want)
+	}
+}
+
+func TestModel_PageKeys(t *testing.T) {
+	var options []string
+	for i := range 20 {
+		options = append(options, fmt.Sprint("option ", i))
+	}
+	var m tea.Model = inputselect.NewModel(tokens.MonochromeTheme(), "Pick", options)
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 6}) // 5 options per page
+
+	for i, step := range []struct {
+		key   rune
+		index int
+	}{
+		{tea.KeyPgDown, 5},
+		{tea.KeyPgDown, 10},
+		{tea.KeyPgUp, 5},
+		{tea.KeyEnd, 19},
+		{tea.KeyPgDown, 19},
+		{tea.KeyPgUp, 14},
+		{tea.KeyHome, 0},
+		{tea.KeyPgUp, 0},
+	} {
+		m, _ = m.Update(tea.KeyPressMsg{Code: step.key})
+		if got := m.(inputselect.Model).Index(); got != step.index {
+			t.Fatalf("step %d: index = %d, want %d", i, got, step.index)
+		}
+		view := m.View().Content
+		if want := fmt.Sprint("> option ", step.index); !strings.Contains(view+"\n", want+"\n") {
+			t.Errorf("step %d: view = %q, want it to contain %q", i, view, want)
+		}
+		if lines := strings.Count(view, "\n") + 1; lines != 6 {
+			t.Errorf("step %d: view has %d lines, want 6", i, lines)
+		}
 	}
 }

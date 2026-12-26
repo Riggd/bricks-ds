@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/riggd/bricks-ds/internal/testutil"
 	"github.com/riggd/bricks-ds/pkg/components/badge"
-	"github.com/riggd/bricks-ds/pkg/testutil"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 

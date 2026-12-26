@@ -6,13 +6,14 @@ Thank you for your interest in contributing to Bricks-DS!
 
 - **Go 1.26+**
 - **Node.js 18+** (for `npm` wrapper tests)
+- **[golangci-lint](https://golangci-lint.run) 2.14.0** (the version CI uses)
 
 ## Project Structure
 
 - `pkg/tokens`: Semantic design tokens, adaptive dark/light mode detection, and `NO_COLOR` / monochrome support.
 - `pkg/output`: Output stream manager separating `stderr` (UI) from `stdout` (machine-readable data).
-- `pkg/components/*`: Reusable TUI components (`badge`, `confirm`, `input_select`, `progress`, `spinner`, `table`, `text_input`).
-- `pkg/testutil`: Bubble Tea v2 and terminal harness testing helpers.
+- `pkg/components/*`: Reusable TUI components (`badge`, `confirm`, `inputselect`, `progress`, `spinner`, `table`, `textinput`).
+- `internal/testutil`: Bubble Tea v2 and terminal harness testing helpers.
 - `cmd/bricks-ds`: Reference CLI entrypoint.
 - `npm/`: Cross-platform `npm` binary wrapper and installer tests.
 
@@ -41,6 +42,7 @@ Run the full verification suite before opening a pull request:
 go vet ./...
 go test -race ./...
 test -z "$(gofmt -l .)"
+golangci-lint run ./... ./.agent/skills/tui-audit/scripts
 go test ./.agent/skills/tui-audit/scripts
 go run ./.agent/skills/tui-audit/scripts
 node --test npm/install.test.js
@@ -49,7 +51,7 @@ node --test npm/install.test.js
 ## Pull Request Checklist
 
 - [ ] All Go tests pass with `-race` and `go vet ./...` reports no issues.
-- [ ] Code is formatted with `gofmt`.
+- [ ] Code is formatted with `gofmt` and `golangci-lint` reports no issues.
 - [ ] `go run ./.agent/skills/tui-audit/scripts` reports `0` critical violations and `0` warnings.
 - [ ] New or updated components include unit tests and a runnable example in `examples/main.go`.
 - [ ] User-visible TUI changes include visual verification details or screenshots across `dark`, `light`, and `--no-color` modes when applicable.

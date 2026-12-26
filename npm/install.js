@@ -5,9 +5,12 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const https = require('node:https');
+const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
+const { Duplex } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
+const tls = require('node:tls');
 const { promisify } = require('node:util');
 const zlib = require('node:zlib');
 
@@ -138,20 +141,131 @@ async function verifyChecksum(filePath, expectedSha256) {
   return actual;
 }
 
-function openHttpStream(urlString, options = {}) {
+// Reports whether a NO_PROXY list such as "localhost,.corp.example,host:8443"
+// covers url. An entry also matches the subdomains of its host.
+function bypassesProxy(url, noProxy) {
+  const host = url.hostname.toLowerCase();
+  const port = url.port || '443';
+
+  return String(noProxy || '')
+    .toLowerCase()
+    .split(/[\s,]+/)
+    .filter(Boolean)
+    .some((entry) => {
+      if (entry === '*') {
+        return true;
+      }
+      const match = /^([^:]+|\[.+\]):(\d+)$/.exec(entry);
+      if (match && match[2] !== port) {
+        return false;
+      }
+      const name = (match ? match[1] : entry).replace(/^\*?\./, '');
+      return host === name || host === `[${name}]` || host.endsWith(`.${name}`);
+    });
+}
+
+// Returns the proxy to use for an HTTPS url, or null to connect directly. npm
+// passes its own proxy settings to install scripts as npm_config_* variables.
+function getProxy(url, env = process.env) {
+  const raw =
+    env.npm_config_https_proxy || env.https_proxy || env.HTTPS_PROXY || env.npm_config_proxy;
+  const noProxy = env.npm_config_noproxy || env.no_proxy || env.NO_PROXY;
+  if (url.protocol !== 'https:' || !raw || bypassesProxy(url, noProxy)) {
+    return null;
+  }
+
+  // Leave the value out of errors, since it can contain a password.
+  let proxy;
+  try {
+    proxy = new URL(raw.includes('://') ? raw : `http://${raw}`);
+  } catch {
+    throw new Error('The configured HTTPS proxy is not a valid URL.');
+  }
+  if (proxy.protocol !== 'http:' && proxy.protocol !== 'https:') {
+    throw new Error(`Unsupported proxy protocol "${proxy.protocol}". Use an http or https proxy.`);
+  }
+  return proxy;
+}
+
+// Opens an HTTP CONNECT tunnel to the host of url. The proxy only sees the host
+// name, because the caller starts TLS inside the tunnel.
+function openTunnel(url, proxy, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const authority = `${url.hostname}:${url.port || 443}`;
+    const headers = { Host: authority };
+    if (proxy.username || proxy.password) {
+      const credentials = `${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`;
+      headers['Proxy-Authorization'] = `Basic ${Buffer.from(credentials).toString('base64')}`;
+    }
+
+    const fail = (reason) =>
+      reject(new Error(`Could not reach ${authority} through proxy ${proxy.host}: ${reason}`));
+
+    const req = (proxy.protocol === 'https:' ? https : http).request({
+      host: proxy.hostname.replace(/^\[|\]$/g, ''),
+      port: proxy.port || (proxy.protocol === 'https:' ? 443 : 80),
+      method: 'CONNECT',
+      path: authority,
+      headers,
+      agent: false,
+      timeout: timeoutMs,
+    });
+    req.on('timeout', () => req.destroy(new Error(`timed out after ${timeoutMs}ms`)));
+    req.on('error', (err) => fail(err.message));
+    req.on('response', (res) => {
+      res.resume();
+      fail(`HTTP ${res.statusCode}`);
+    });
+    req.on('connect', (res, socket) => {
+      if (res.statusCode !== 200) {
+        socket.destroy();
+        fail(`HTTP ${res.statusCode} ${res.statusMessage || ''}`.trim());
+        return;
+      }
+      socket.setTimeout(0);
+      resolve(socket);
+    });
+    req.end();
+  });
+}
+
+// Starts TLS in a tunnel to url, checking the certificate against its host.
+function startTls(url, tunnel, timeoutMs) {
+  const host = url.hostname.replace(/^\[|\]$/g, '');
+  const socket = tls.connect({
+    // The wrapper makes replies arrive through the event loop. Node.js refuses to
+    // send a request on a network socket that already has unread data, which a
+    // handshake reply can be when the proxy is fast.
+    socket: Duplex.from({ readable: tunnel, writable: tunnel }),
+    host,
+    servername: net.isIP(host) ? '' : host,
+  });
+  socket.setTimeout(timeoutMs);
+  return socket;
+}
+
+async function openHttpStream(urlString, options = {}) {
+  let url;
+  try {
+    url = new URL(urlString);
+  } catch (err) {
+    throw new Error(`Invalid download URL "${urlString}": ${err.message}`);
+  }
+
+  const proxy = getProxy(url);
+  const tunnel = proxy
+    ? await openTunnel(url, proxy, options.timeoutMs ?? REQUEST_TIMEOUT_MS)
+    : null;
+  return requestStream(url, tunnel, options);
+}
+
+function requestStream(parsedUrl, tunnel, options) {
   const maxRedirects = options.maxRedirects ?? MAX_REDIRECTS;
   const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
   const redirectCount = options._redirectCount ?? 0;
+  const urlString = parsedUrl.toString();
 
   return new Promise((resolve, reject) => {
-    let parsedUrl;
-    try {
-      parsedUrl = new URL(urlString);
-    } catch (err) {
-      reject(new Error(`Invalid download URL "${urlString}": ${err.message}`));
-      return;
-    }
-
     let client;
     if (parsedUrl.protocol === 'https:') {
       client = https;
@@ -170,6 +284,7 @@ function openHttpStream(urlString, options = {}) {
           Accept: '*/*',
         },
         timeout: timeoutMs,
+        ...(tunnel && { createConnection: () => startTls(parsedUrl, tunnel, timeoutMs) }),
       },
       (res) => {
         const status = res.statusCode ?? 0;
@@ -193,17 +308,29 @@ function openHttpStream(urlString, options = {}) {
 
           let nextUrl;
           try {
-            nextUrl = new URL(location, parsedUrl).toString();
+            nextUrl = new URL(location, parsedUrl);
           } catch (err) {
             reject(new Error(`Invalid redirect Location "${location}": ${err.message}`));
             return;
           }
+          // The checksums are fetched the same way as the archive, so they
+          // prove nothing once someone on the network can rewrite both.
+          if (parsedUrl.protocol === 'https:' && nextUrl.protocol !== 'https:') {
+            reject(
+              new Error(`Refusing insecure redirect from ${urlString} to ${nextUrl}.`)
+            );
+            return;
+          }
 
-          openHttpStream(nextUrl, {
-            maxRedirects,
-            timeoutMs,
-            _redirectCount: redirectCount + 1,
-          }).then(resolve, reject);
+          // From here on, only the next request matters, even if closing this
+          // connection fails.
+          resolve(
+            openHttpStream(nextUrl.toString(), {
+              maxRedirects,
+              timeoutMs,
+              _redirectCount: redirectCount + 1,
+            })
+          );
           return;
         }
 
@@ -500,6 +627,7 @@ module.exports = {
   getExpectedChecksum,
   computeSha256,
   verifyChecksum,
+  getProxy,
   openHttpStream,
   fetchText,
   downloadFile,

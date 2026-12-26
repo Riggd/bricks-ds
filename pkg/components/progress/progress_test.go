@@ -13,9 +13,10 @@ import (
 
 	bubblesprogress "charm.land/bubbles/v2/progress"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/riggd/bricks-ds/internal/testutil"
 	"github.com/riggd/bricks-ds/pkg/components/progress"
-	"github.com/riggd/bricks-ds/pkg/testutil"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 
@@ -347,6 +348,22 @@ func TestBar_SetRenderDoneAndStderrOnly(t *testing.T) {
 	}
 }
 
+func TestBar_PipedOutputHasNoColor(t *testing.T) {
+	t.Setenv("CLICOLOR_FORCE", "")
+	t.Setenv("TTY_FORCE", "")
+	var out syncWriter
+	bar := progress.New(tokens.DefaultTheme(), progress.WithWidth(20), progress.WithLabel("Fetch"))
+	bar.SetOutput(&out)
+	bar.Set(0.5)
+	bar.Set(1)
+	bar.Done()
+
+	testutil.AssertNoANSI(t, out.String())
+	if lines := strings.Split(out.String(), "\n"); len(lines) != 3 || !strings.Contains(lines[1], "100%") {
+		t.Fatalf("expected one line per update, got %q", lines)
+	}
+}
+
 func TestBar_ConcurrentAccess(t *testing.T) {
 	var out syncWriter
 	bar := progress.New(tokens.MonochromeTheme(), progress.WithWidth(20), progress.WithLabel("Race"))
@@ -401,4 +418,36 @@ func ExampleNew() {
 
 	fmt.Println("Done")
 	// Output: Done
+}
+
+func TestModel_ViewWithin(t *testing.T) {
+	m := progress.NewModel(tokens.MonochromeTheme(), progress.WithWidth(20), progress.WithLabel("Downloading"))
+	full := m.ViewAs(0.5)
+	for _, tt := range []struct {
+		columns int
+		label   string
+	}{
+		{0, "Downloading "}, // unknown
+		{80, "Downloading "},
+		{32, "Downloading "}, // exact fit
+		{25, "Downloading "}, // shorter bar
+		{18, "Downlo… "},     // shorter label as well
+		{8, ""},
+		{1, ""},
+	} {
+		got := m.ViewWithin(tt.columns, 0.5)
+		if !strings.HasPrefix(got, tt.label) {
+			t.Errorf("ViewWithin(%d) = %q, want prefix %q", tt.columns, got, tt.label)
+		}
+		switch {
+		case tt.columns == 0 || tt.columns >= 32:
+			if got != full {
+				t.Errorf("ViewWithin(%d) = %q, want %q", tt.columns, got, full)
+			}
+		case lipgloss.Width(got) > tt.columns:
+			t.Errorf("ViewWithin(%d) = %q is %d columns wide", tt.columns, got, lipgloss.Width(got))
+		case tt.columns >= 8 && !strings.Contains(got, "50%"):
+			t.Errorf("ViewWithin(%d) = %q, want it to show 50%%", tt.columns, got)
+		}
+	}
 }

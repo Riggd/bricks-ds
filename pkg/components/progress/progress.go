@@ -1,7 +1,6 @@
 package progress
 
 import (
-	"image/color"
 	"io"
 	"math"
 	"os"
@@ -10,10 +9,16 @@ import (
 	bubblesprogress "charm.land/bubbles/v2/progress"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	xansi "github.com/charmbracelet/x/ansi"
 	"github.com/riggd/bricks-ds/internal/ansi"
+	"github.com/riggd/bricks-ds/internal/termcolor"
+	"github.com/riggd/bricks-ds/internal/tui"
 	"github.com/riggd/bricks-ds/pkg/tokens"
-	"golang.org/x/term"
 )
+
+// minFittedWidth is the width that a Bar is not shrunk below, unless the terminal
+// itself is narrower. It leaves room for the percentage and a few segments.
+const minFittedWidth = 10
 
 type config struct {
 	width          int
@@ -154,8 +159,8 @@ func NewModel(theme tokens.Theme, opts ...Option) Model {
 		} else {
 			bp.FullColor = lipgloss.NoColor{}
 		}
-		bp.EmptyColor = colorFor(theme, theme.Secondary)
-		bp.PercentageStyle = styleFor(theme, theme.Secondary)
+		bp.EmptyColor = tui.ColorFor(theme, theme.Secondary)
+		bp.PercentageStyle = tui.StyleFor(theme, theme.Secondary)
 	} else {
 		// Explicitly override bubbles/v2/progress default colors so monochrome /
 		// NO_COLOR mode emits zero ANSI escape sequences.
@@ -243,11 +248,28 @@ func (m Model) IsAnimating() bool {
 	return m.progress.IsAnimating()
 }
 
+// viewWithin is like ViewAs, but fits the result on a line of the given number of
+// columns by shrinking the bar first and then the label.
+func (m Model) viewWithin(columns int, percent float64) string {
+	labelWidth := 0
+	if m.label != "" {
+		labelWidth = lipgloss.Width(m.label) + 1
+	}
+	if columns <= 0 || labelWidth+m.Width() <= columns {
+		return m.ViewAs(percent)
+	}
+
+	width := min(m.Width(), max(columns-labelWidth, minFittedWidth), columns)
+	m.SetWidth(width)
+	m.label = xansi.Truncate(m.label, max(0, columns-width-1), "…")
+	return xansi.Truncate(m.ViewAs(percent), columns, "")
+}
+
 func (m Model) renderWithLabel(bar string) string {
 	if m.label == "" {
 		return bar
 	}
-	styledLabel := styleFor(m.theme, m.theme.Text).Render(m.label)
+	styledLabel := tui.StyleFor(m.theme, m.theme.Text).Render(m.label)
 	if bar == "" {
 		return styledLabel
 	}
@@ -260,6 +282,7 @@ type Bar struct {
 	mu      sync.Mutex
 	model   Model
 	out     io.Writer
+	colors  io.Writer // converts colors for out, or nil until the first Set
 	percent float64
 	started bool
 	done    bool
@@ -274,7 +297,8 @@ func New(theme tokens.Theme, opts ...Option) *Bar {
 }
 
 // Render returns the rendered progress bar string for the given percentage in [0, 1]
-// without writing to the output stream.
+// without writing to the output stream. Unlike Set, it does not adapt colors to
+// the output; print the result with output.Manager.PrintUI to do so.
 func (b *Bar) Render(percent float64) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -282,7 +306,9 @@ func (b *Bar) Render(percent float64) string {
 }
 
 // Set updates the current percentage (clamped to [0, 1]) and writes a static
-// single-line progress update to os.Stderr (or the configured writer).
+// single-line progress update to os.Stderr (or the configured writer), using
+// the colors it supports. On a terminal that is too narrow, the bar and then the
+// label are shortened to fit on one line.
 func (b *Bar) Set(percent float64) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -293,11 +319,14 @@ func (b *Bar) Set(percent float64) {
 	b.done = false
 
 	out := b.outputLocked()
-	rendered := b.model.ViewAs(p)
-	if isTerminal(out) {
-		_, _ = io.WriteString(out, "\r"+ansi.ClearLine+rendered)
+	if b.colors == nil {
+		b.colors = termcolor.NewWriter(out)
+	}
+	if tui.IsTerminal(out) {
+		rendered := b.model.viewWithin(tui.TerminalWidth(out), p)
+		_, _ = io.WriteString(b.colors, "\r"+ansi.ClearLine+rendered)
 	} else {
-		_, _ = io.WriteString(out, rendered+"\n")
+		_, _ = io.WriteString(b.colors, b.model.ViewAs(p)+"\n")
 	}
 }
 
@@ -313,7 +342,7 @@ func (b *Bar) Done() {
 	b.done = true
 
 	out := b.outputLocked()
-	if isTerminal(out) {
+	if tui.IsTerminal(out) {
 		_, _ = io.WriteString(out, "\n")
 	}
 }
@@ -358,27 +387,4 @@ func clampPercent(percent float64) float64 {
 		return 0
 	}
 	return math.Max(0, math.Min(1, percent))
-}
-
-func styleFor(theme tokens.Theme, hexColor string) lipgloss.Style {
-	s := lipgloss.NewStyle()
-	if theme.IsColor && hexColor != "" {
-		s = s.Foreground(lipgloss.Color(hexColor))
-	}
-	return s
-}
-
-func colorFor(theme tokens.Theme, hexColor string) color.Color {
-	if !theme.IsColor || hexColor == "" {
-		return lipgloss.NoColor{}
-	}
-	return lipgloss.Color(hexColor)
-}
-
-func isTerminal(w io.Writer) bool {
-	f, ok := w.(*os.File)
-	if !ok {
-		return false
-	}
-	return term.IsTerminal(int(f.Fd()))
 }

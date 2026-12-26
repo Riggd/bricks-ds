@@ -3,6 +3,8 @@ package tokens
 import (
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 )
 
 // Mode selects the color variant resolved from AdaptiveColor values.
@@ -40,15 +42,16 @@ type Theme struct {
 	IsColor   bool
 }
 
-// Standard adaptive colors (tuned for >= 4.5:1 WCAG AA contrast).
+// Standard adaptive colors. They have a contrast of at least 4.5:1 (WCAG AA) on
+// common backgrounds: dark ones up to #282C34 and light ones down to #EFF1F5.
 var (
-	ColorPrimary   = AdaptiveColor{Dark: "#A166FF", Light: "#007799"}
+	ColorPrimary   = AdaptiveColor{Dark: "#AC77FF", Light: "#007799"}
 	ColorSecondary = AdaptiveColor{Dark: "#8B949E", Light: "#5F5F5F"}
 	ColorAccent    = AdaptiveColor{Dark: "#00ADD8", Light: "#4D00BF"}
 	ColorText      = AdaptiveColor{Dark: "#FFFFFF", Light: "#1F2328"}
 	ColorSuccess   = AdaptiveColor{Dark: "#98C379", Light: "#2E7D32"}
-	ColorWarning   = AdaptiveColor{Dark: "#E5C07B", Light: "#9A6700"}
-	ColorError     = AdaptiveColor{Dark: "#E06C75", Light: "#CF222E"}
+	ColorWarning   = AdaptiveColor{Dark: "#E5C07B", Light: "#946300"}
+	ColorError     = AdaptiveColor{Dark: "#E1717A", Light: "#CF222E"}
 )
 
 // ThemeForMode resolves the standard adaptive palette for the given mode.
@@ -103,25 +106,56 @@ func LoadForMode(noColor bool, mode Mode) Theme {
 // variable is set to a non-empty value (https://no-color.org). Otherwise it
 // auto-detects the terminal mode (defaulting to ModeDark). To force color
 // regardless of NO_COLOR, call DefaultTheme or ThemeForMode directly.
+//
+// It only reads environment variables, which few terminals set. Use
+// LoadFromTerminal to also ask the terminal.
 func Load(noColor bool) Theme {
 	return LoadForMode(noColor, ModeAuto)
 }
 
-// hexToRGB converts a hex string to r, g, b components
-func hexToRGB(hex string) (uint8, uint8, uint8) {
-	var r, g, b uint8
-	if len(hex) == 7 && hex[0] == '#' {
-		fmt.Sscanf(hex, "#%02x%02x%02x", &r, &g, &b)
+// LoadFromTerminal is like Load, but detects the terminal mode with QueryMode.
+// Call it once at startup, before starting a Bubble Tea program or reading from
+// stdin. The terminal is not queried when color is off.
+func LoadFromTerminal(noColor bool) Theme {
+	if noColor || os.Getenv("NO_COLOR") != "" {
+		return MonochromeTheme()
 	}
-	return r, g, b
+	return ThemeForMode(QueryMode())
+}
+
+// hexToRGB converts a "#RRGGBB" or "#RGB" string to r, g, b components. It
+// reports false if the string has another format.
+func hexToRGB(hex string) (r, g, b uint8, ok bool) {
+	digits, ok := strings.CutPrefix(hex, "#")
+	if !ok {
+		return 0, 0, 0, false
+	}
+	if len(digits) == 3 {
+		digits = string([]byte{digits[0], digits[0], digits[1], digits[1], digits[2], digits[2]})
+	}
+	if len(digits) != 6 {
+		return 0, 0, 0, false
+	}
+	rgb, err := strconv.ParseUint(digits, 16, 32)
+	if err != nil {
+		return 0, 0, 0, false
+	}
+	return uint8(rgb >> 16), uint8(rgb >> 8), uint8(rgb), true
 }
 
 // Colorize wraps the text in ANSI TrueColor escape codes matching the hex color
-// If color is empty (monochrome), it returns the text as-is.
+// ("#RRGGBB" or "#RGB"). If the color is empty (monochrome) or invalid, it
+// returns the text as-is.
+//
+// The result does not depend on where it is printed. Print it with
+// output.Manager.PrintUI to use only the colors that the terminal supports.
 func (t Theme) Colorize(text, hexColor string) string {
-	if !t.IsColor || hexColor == "" {
+	if !t.IsColor {
 		return text
 	}
-	r, g, b := hexToRGB(hexColor)
+	r, g, b, ok := hexToRGB(hexColor)
+	if !ok {
+		return text
+	}
 	return fmt.Sprintf("\x1b[38;2;%d;%d;%dm%s\x1b[0m", r, g, b, text)
 }

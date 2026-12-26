@@ -11,13 +11,12 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
-	"github.com/riggd/bricks-ds/pkg/testutil"
+	"github.com/riggd/bricks-ds/internal/testutil"
 )
 
 type spyTB struct {
 	testing.TB
 	failed bool
-	msg    string
 }
 
 func (s *spyTB) Helper() {}
@@ -194,6 +193,23 @@ func TestAssertNoANSI(t *testing.T) {
 	testutil.AssertNoANSI(spyOSC, "\x1b]0;window title\x07")
 	if !spyOSC.failed {
 		t.Fatal("expected AssertNoANSI to fail when OSC escape is present")
+	}
+}
+
+func TestAssertMsg(t *testing.T) {
+	want := tea.WindowSizeMsg{Width: 1, Height: 2}
+	testutil.AssertMsg(t, func() tea.Msg { return want }, want)
+
+	for name, cmd := range map[string]tea.Cmd{
+		"nil command":     nil,
+		"different type":  tea.Quit,
+		"different value": func() tea.Msg { return tea.WindowSizeMsg{Width: 3} },
+	} {
+		spy := &spyTB{TB: t}
+		testutil.AssertMsg(spy, cmd, want)
+		if !spy.failed {
+			t.Errorf("%s: expected AssertMsg to fail", name)
+		}
 	}
 }
 

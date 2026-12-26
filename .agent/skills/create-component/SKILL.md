@@ -9,7 +9,7 @@ This skill creates the Bubble Tea v2 boilerplate structure for a new component i
 
 ## Usage
 
-To create a new component, run the `create.sh` script with the component name as an argument. Hyphenated or multi-word names (e.g., `status-badge`) are normalized to snake_case package/file names (`status_badge`) and PascalCase struct names (`StatusBadge`).
+To create a new component, run the `create.sh` script with the component name as an argument. Hyphenated or multi-word names (e.g., `status-badge`) are normalized to package/file names without separators (`statusbadge`) and PascalCase struct names (`StatusBadge`).
 
 ```bash
 ./.agent/skills/create-component/scripts/create.sh <component-name>
@@ -30,12 +30,13 @@ Examples:
 2. Generates the following Bubble Tea v2 boilerplate files:
    - `<package_name>.go`:
      - Embeddable `Model` implementing `charm.land/bubbletea/v2` (`Init() tea.Cmd`, `Update(tea.Msg) (tea.Model, tea.Cmd)`, `View() tea.View`).
-     - Styles with `charm.land/lipgloss/v2` and `github.com/riggd/bricks-ds/pkg/tokens` gated on `theme.IsColor` so monochrome themes emit zero ANSI escape sequences.
-     - Handles `ctrl+c` and `tea.InterruptMsg` -> `ErrCancelled`.
+     - Styles with `internal/tui.StyleFor` and `pkg/tokens`, gated on `theme.IsColor` so monochrome themes emit zero ANSI escape sequences.
+     - `Model` reports completion with `DoneMsg` / `CancelledMsg` (including `ctrl+c` and `tea.InterruptMsg`) and never quits the program.
+     - `Run()` uses `internal/tui.Run`, which quits when the model finishes and returns `ErrCancelled` or `ErrNotTerminal`.
      - Standalone wrapper (`New(...)` / `Run()`) that defaults output to `os.Stderr` (`tea.WithOutput(c.out)`).
-   - `<package_name>_test.go`: Unit tests covering `New`/`NewModel`, `Init`/`Update`/`View`, `ctrl+c` cancellation, monochrome no-ANSI verification, and `tea.Program` execution via `pkg/testutil`.
-   - `export_test.go`: Placeholder file for white-box test exports.
-   - `examples/main.go`: Standalone example loading `tokens.Load(false)`, writing UI only to `os.Stderr` (zero stdout usage), and exiting with code `130` on `ErrCancelled`.
+   - `<package_name>_test.go`: Unit tests covering `New`/`NewModel`, `Init`/`Update`/`View`, `ctrl+c` cancellation, monochrome no-ANSI verification, and `tea.Program` execution via `internal/testutil`.
+   - `export_test.go`: Test-only hooks such as `SetProgramOptions`.
+   - `examples/main.go`: Standalone example loading `tokens.LoadFromTerminal(false)`, writing UI only to `os.Stderr` (zero stdout usage), and exiting with code `130` on `ErrCancelled`.
 
 ## Verification
 

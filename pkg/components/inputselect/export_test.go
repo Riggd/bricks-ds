@@ -1,4 +1,4 @@
-package input_select
+package inputselect
 
 import (
 	"io"
@@ -18,7 +18,7 @@ func (s *Selector) SetOutput(w io.Writer) {
 
 // SetProgramOptions sets additional tea.ProgramOption values for testing.
 func (s *Selector) SetProgramOptions(opts ...tea.ProgramOption) {
-	s.opts = opts
+	s.programOpts = opts
 }
 
 // GetPrompt returns the prompt for testing.

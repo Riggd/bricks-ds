@@ -5,14 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/riggd/bricks-ds/internal/testutil"
 	"github.com/riggd/bricks-ds/pkg/components/table"
-	"github.com/riggd/bricks-ds/pkg/testutil"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 
@@ -242,7 +244,7 @@ func TestModel_Confirm(t *testing.T) {
 	if got := m.SelectedRow(); !slices.Equal(got, rows[1]) {
 		t.Fatalf("SelectedRow() = %v, want %v", got, rows[1])
 	}
-	testutil.AssertQuitCmd(t, cmd)
+	testutil.AssertMsg(t, cmd, table.DoneMsg{Index: 1, Row: rows[1]})
 
 	// Further updates after Done are ignored.
 	updated, cmd = m.Update(testutil.KeyPress(tea.KeyUp))
@@ -277,7 +279,7 @@ func TestModel_Cancellation(t *testing.T) {
 			if m.SelectedRow() != nil {
 				t.Fatalf("SelectedRow() = %v, want nil", m.SelectedRow())
 			}
-			testutil.AssertQuitCmd(t, cmd)
+			testutil.AssertMsg(t, cmd, table.CancelledMsg{})
 
 			// Further updates after Cancelled are ignored.
 			updated, cmd = m.Update(testutil.KeyPress(tea.KeyEnter))
@@ -339,8 +341,17 @@ func TestRender_MonochromeAndColor(t *testing.T) {
 		static := tbl.Render()
 		testutil.AssertNoANSI(t, static)
 
-		if v.Content != static {
-			t.Fatalf("Model.View().Content != Table.Render():\nmodel:\n%s\ntable:\n%s", v.Content, static)
+		// The interactive view is the static table plus the selection gutter.
+		var gutter, body []string
+		for _, line := range strings.Split(v.Content, "\n") {
+			gutter = append(gutter, line[:2])
+			body = append(body, line[2:])
+		}
+		if got := strings.Join(body, "\n"); got != static {
+			t.Fatalf("Model.View() without gutter != Table.Render():\nmodel:\n%s\ntable:\n%s", got, static)
+		}
+		if want := []string{"  ", "  ", "> ", "  ", "  ", "  "}; !slices.Equal(gutter, want) {
+			t.Fatalf("gutter = %q, want %q", gutter, want)
 		}
 		if strings.HasSuffix(static, "\n") {
 			t.Fatalf("static render should not end with newline: %q", static)
@@ -384,6 +395,199 @@ func TestRender_MonochromeAndColor(t *testing.T) {
 			}
 		}
 	})
+}
+
+// markedLines returns the rendered lines that carry the selection marker.
+func markedLines(rendered string) []string {
+	var marked []string
+	for _, line := range strings.Split(ansi.Strip(rendered), "\n") {
+		if strings.HasPrefix(line, "> ") {
+			marked = append(marked, line)
+		}
+	}
+	return marked
+}
+
+func TestRender_MarkerFollowsSelection(t *testing.T) {
+	var rows []table.Row
+	for i := range 30 {
+		rows = append(rows, table.Row{fmt.Sprint(i), fmt.Sprintf("svc-%02d", i), "healthy"})
+	}
+
+	for _, theme := range []tokens.Theme{
+		tokens.MonochromeTheme(),
+		tokens.ThemeForMode(tokens.ModeDark),
+		tokens.ThemeForMode(tokens.ModeLight),
+	} {
+		m := table.NewModel(theme, sampleColumns(), rows, table.WithHeight(7))
+		check := func() {
+			t.Helper()
+			marked := markedLines(m.Render())
+			if want := rows[m.Cursor()][1]; len(marked) != 1 || !strings.Contains(marked[0], want) {
+				t.Fatalf("marked lines = %q, want exactly one containing %q", marked, want)
+			}
+		}
+
+		check()
+		// Scroll past both ends of the viewport and back.
+		for _, key := range []rune{tea.KeyDown, tea.KeyUp} {
+			for range len(rows) {
+				updated, _ := m.Update(testutil.KeyPress(key))
+				m = updated.(table.Model)
+				check()
+			}
+		}
+	}
+}
+
+func TestModel_FitsTerminalHeight(t *testing.T) {
+	var rows []table.Row
+	for i := range 30 {
+		rows = append(rows, table.Row{fmt.Sprint(i), fmt.Sprintf("svc-%02d", i), "healthy"})
+	}
+
+	for name, opts := range map[string][]table.Option{
+		"default height":  nil,
+		"explicit height": {table.WithHeight(40)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := table.NewModel(tokens.MonochromeTheme(), sampleColumns(), rows, opts...)
+			full := m.Render()
+			update := func(msg tea.Msg, height int) {
+				t.Helper()
+				updated, _ := m.Update(msg)
+				m = updated.(table.Model)
+				content := m.Render()
+				if lines := strings.Count(content, "\n") + 1; lines > height {
+					t.Fatalf("view has %d lines, want at most %d:\n%s", lines, height, content)
+				}
+				if marked := markedLines(content); len(marked) != 1 || !strings.Contains(marked[0], rows[m.Cursor()][1]) {
+					t.Fatalf("marked lines = %q, want row %d", marked, m.Cursor())
+				}
+			}
+
+			update(tea.WindowSizeMsg{Width: 80, Height: 10}, 10)
+			for range 15 {
+				update(testutil.KeyPress(tea.KeyDown), 10)
+			}
+			update(tea.WindowSizeMsg{Width: 80, Height: 6}, 6)
+			for range 15 {
+				update(testutil.KeyPress(tea.KeyUp), 6)
+			}
+			update(tea.WindowSizeMsg{Width: 80, Height: 60}, 60)
+			if got := m.Render(); got != full {
+				t.Fatalf("table did not return to full height:\n%s\nwant:\n%s", got, full)
+			}
+		})
+	}
+
+	t.Run("rows added after resize", func(t *testing.T) {
+		m := table.NewModel(tokens.MonochromeTheme(), sampleColumns(), nil)
+		updated, _ := m.Update(tea.WindowSizeMsg{Width: 80, Height: 8})
+		m = updated.(table.Model)
+		m.SetRows(rows)
+		if lines := strings.Count(m.Render(), "\n") + 1; lines != 8 {
+			t.Fatalf("view has %d lines, want 8:\n%s", lines, m.Render())
+		}
+		if got := m.SelectedRow(); !slices.Equal(got, rows[0]) {
+			t.Fatalf("SelectedRow() = %v, want %v", got, rows[0])
+		}
+	})
+}
+
+func TestRender_SelectedRowUsesOneStyle(t *testing.T) {
+	m := table.NewModel(tokens.DefaultTheme(), sampleColumns(), sampleRows())
+	for _, line := range strings.Split(m.Render(), "\n") {
+		if !strings.HasPrefix(ansi.Strip(line), "> ") {
+			continue
+		}
+		// One sequence opens the row's style and one resets it; more would mean
+		// that cell styles override the selection color.
+		if got := strings.Count(line, "\x1b["); got != 2 {
+			t.Fatalf("selected row has %d escape sequences, want 2: %q", got, line)
+		}
+		return
+	}
+	t.Fatal("no selected row in render")
+}
+
+func TestRender_BlurHidesMarkerWithoutShifting(t *testing.T) {
+	m := table.NewModel(tokens.MonochromeTheme(), sampleColumns(), sampleRows())
+	focused := m.Render()
+
+	m.Blur()
+	blurred := m.Render()
+	if marked := markedLines(blurred); marked != nil {
+		t.Fatalf("blurred table has marked lines: %q", marked)
+	}
+	if want := strings.Replace(focused, "> ", "  ", 1); blurred != want {
+		t.Fatalf("Blur() shifted the layout:\ngot:\n%s\nwant:\n%s", blurred, want)
+	}
+
+	m.Focus()
+	if got := m.Render(); got != focused {
+		t.Fatalf("Focus() after Blur() = \n%s\nwant:\n%s", got, focused)
+	}
+}
+
+func TestRender_WidthExcludesGutter(t *testing.T) {
+	m := table.NewModel(tokens.MonochromeTheme(), sampleColumns(), sampleRows(), table.WithWidth(10))
+	lines := strings.Split(m.Render(), "\n")
+	for _, line := range lines[2:] {
+		if got := ansi.StringWidth(line); got != 12 {
+			t.Errorf("row width = %d, want 12 (10 + gutter): %q", got, line)
+		}
+	}
+}
+
+func TestTableRender_HasNoSelection(t *testing.T) {
+	static := table.New(tokens.DefaultTheme(), sampleColumns(), sampleRows()).Render()
+	if marked := markedLines(static); marked != nil {
+		t.Fatalf("static table has marked lines: %q", marked)
+	}
+	lines := strings.Split(static, "\n")
+	first := strings.NewReplacer("1 ", "", "api-gateway", "", "healthy", "", " ", "").Replace(lines[2])
+	second := strings.NewReplacer("2 ", "", "auth-worker", "", "degraded", "", " ", "").Replace(lines[3])
+	if first != second {
+		t.Fatalf("first row is styled differently from the second:\n%q\n%q", first, second)
+	}
+}
+
+// embedded is a parent program that finishes only when told to by its child.
+type embedded struct {
+	child table.Model
+	got   tea.Msg
+}
+
+func (e embedded) Init() tea.Cmd { return e.child.Init() }
+
+func (e embedded) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg.(type) {
+	case table.DoneMsg, table.CancelledMsg:
+		e.got = msg
+		return e, tea.Quit
+	}
+	updated, cmd := e.child.Update(msg)
+	e.child = updated.(table.Model)
+	return e, cmd
+}
+
+func (e embedded) View() tea.View { return e.child.View() }
+
+func TestModel_EmbeddedReportsToParent(t *testing.T) {
+	for input, want := range map[string]tea.Msg{
+		"\r":   table.DoneMsg{Index: 0, Row: sampleRows()[0]},
+		"\x03": table.CancelledMsg{},
+	} {
+		parent := embedded{child: table.NewModel(tokens.MonochromeTheme(), sampleColumns(), sampleRows())}
+		final, _, err := testutil.RunModel(t.Context(), parent, input)
+		if err != nil {
+			t.Fatalf("input %q: %v", input, err)
+		}
+		if got := final.(embedded).got; !reflect.DeepEqual(got, want) {
+			t.Errorf("input %q: parent received %#v, want %#v", input, got, want)
+		}
+	}
 }
 
 func TestRun_SelectionAndNavigation(t *testing.T) {
@@ -499,8 +703,8 @@ func TestRun_CancellationAndErrors(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer r.Close()
-		defer w.Close()
+		defer func() { _ = r.Close() }()
+		defer func() { _ = w.Close() }()
 
 		harness := testutil.NewTUIHarness()
 		tbl := table.New(tokens.MonochromeTheme(), sampleColumns(), sampleRows())

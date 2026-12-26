@@ -11,12 +11,12 @@ import (
 
 func main() {
 	// 1. Initialize Theme
-	theme := tokens.Load(false)
+	theme := tokens.LoadFromTerminal(false)
 
 	// Define all variants to demonstrate
 	variants := []struct {
 		name    string
-		variant spinner.SpinnerVariant
+		variant spinner.Variant
 	}{
 		{"Dots", spinner.VariantDots},
 		{"Line", spinner.VariantLine},

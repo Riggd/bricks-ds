@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"runtime/debug"
+	"strings"
 	"syscall"
 
 	"github.com/riggd/bricks-ds/pkg/output"
@@ -12,17 +14,37 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// version is set by GoReleaser.
+var version = ""
+
+// buildVersion returns the release version, or for other builds the module
+// version that Go recorded, such as the tag used with go install.
+func buildVersion() string {
+	if version != "" {
+		return version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
+		return strings.TrimPrefix(info.Main.Version, "v")
+	}
+	return "unknown"
+}
+
 func resolveTheme(noColor bool, noColorChanged bool, modeFlag string) (tokens.Theme, error) {
 	mode, err := tokens.ParseMode(modeFlag)
 	if err != nil {
 		return tokens.Theme{}, err
 	}
-	resolved := tokens.ResolveMode(mode)
 	if noColorChanged && !noColor {
 		// An explicit --no-color=false overrides NO_COLOR.
-		return tokens.ThemeForMode(resolved), nil
+		if mode == tokens.ModeAuto {
+			mode = tokens.QueryMode()
+		}
+		return tokens.ThemeForMode(mode), nil
 	}
-	return tokens.LoadForMode(noColor, resolved), nil
+	if mode == tokens.ModeAuto {
+		return tokens.LoadFromTerminal(noColor), nil
+	}
+	return tokens.LoadForMode(noColor, mode), nil
 }
 
 func newRootCmd() *cobra.Command {
@@ -35,6 +57,11 @@ func newRootCmd() *cobra.Command {
 		Use:   "bricks-ds",
 		Short: "Bricks-DS TUI Kit",
 		Long:  `A Design System for Terminal User Interfaces.`,
+		Args:  cobra.NoArgs,
+		// main prints errors.
+		SilenceErrors: true,
+		SilenceUsage:  true,
+		Version:       buildVersion(),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			theme, err := resolveTheme(noColor, cmd.Flags().Changed("no-color"), modeFlag)
 			if err != nil {
@@ -60,20 +87,26 @@ func newRootCmd() *cobra.Command {
 	return cmd
 }
 
+// describeSignal returns the name of sig and the exit code for it, which is
+// 128 plus the signal number.
+func describeSignal(sig os.Signal) (name string, exitCode int) {
+	if sig == syscall.SIGTERM {
+		return "SIGTERM", 143
+	}
+	return "SIGINT", 130
+}
+
 func main() {
-	// SIGINT Trap
 	c := make(chan os.Signal, 1)
 	signal.Notify(c, os.Interrupt, syscall.SIGTERM)
 	go func() {
-		<-c
-		// Restore cursor or any terminal cleanup here
-		// For now we just print to stderr
-		fmt.Fprintln(os.Stderr, "\nReceived SIGINT. Exiting...")
-		os.Exit(130)
+		name, exitCode := describeSignal(<-c)
+		fmt.Fprintf(os.Stderr, "\nReceived %s. Exiting...\n", name)
+		os.Exit(exitCode)
 	}()
 
 	if err := newRootCmd().Execute(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
 	}
 }

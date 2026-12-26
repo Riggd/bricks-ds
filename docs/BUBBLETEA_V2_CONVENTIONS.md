@@ -1,6 +1,6 @@
 # Bubble Tea v2 Conventions for Bricks-DS
 
-> Reference guide for Phase 2 (`v0.2`) component migrations (`input_select`, `spinner`, `pkg/testutil`, and `.agent/skills/create-component`) and future Phase 3 components.
+> Reference guide for Phase 2 (`v0.2`) component migrations (`inputselect`, `spinner`, `internal/testutil`, and `.agent/skills/create-component`) and future Phase 3 components.
 >
 > All APIs below are verified directly against the pinned module versions in `go.mod`.
 
@@ -44,7 +44,7 @@ func (m model) View() tea.View {
 Key `tea.View` fields relevant to Bricks-DS:
 - `Content string`: rendered terminal output (styled string).
 - `Cursor *tea.Cursor`: declarative cursor positioning/visibility (replaces manual cursor hide/show escapes inside Bubble Tea programs; `tea.NewView` hides the cursor by default unless `Cursor` is non-nil).
-- `AltScreen bool`: declarative alternate-screen toggle (replaces `tea.WithAltScreen()` / `tea.EnterAltScreen`). Inline Bricks-DS components like `input_select` and `spinner` leave `AltScreen: false`.
+- `AltScreen bool`: declarative alternate-screen toggle (replaces `tea.WithAltScreen()` / `tea.EnterAltScreen`). Inline Bricks-DS components like `inputselect` and `spinner` leave `AltScreen: false`.
 
 ### 2.2 Sub-Models (`charm.land/bubbles/v2`)
 
@@ -73,10 +73,10 @@ case tea.KeyPressMsg:
 	switch msg.String() {
 	case "ctrl+c":
 		m.cancelled = true
-		return m, tea.Quit
+		return m, send(CancelledMsg{}) // never tea.Quit, see section 5.2
 	case "enter":
 		m.done = true
-		return m, tea.Quit
+		return m, send(DoneMsg{Value: m.value})
 	case "up", "k":
 		m.moveUp()
 	case "down", "j":
@@ -102,6 +102,8 @@ Example synthetic key messages in tests:
 ## 3. Integrating `tokens.Theme` with Lip Gloss v2 & `NO_COLOR`
 
 ### 3.1 Style Construction Rule
+
+> The helpers in this section, and the standalone runner described in section 5, are implemented in `internal/tui` (`StyleFor`, `ColorFor`, `ColorProfileOption`, `Wrap`, `Send`, `Run`). Use them instead of copying the snippets.
 
 `lipgloss.Style.Render(...)` in `charm.land/lipgloss/v2` embeds ANSI color escape sequences whenever `.Foreground(...)` or `.Background(...)` is set to a color (other than `lipgloss.NoColor{}`).
 
@@ -167,7 +169,8 @@ Per `.agent/rules/tui-standards.md`:
 Every Bricks-DS component **must**:
 1. Default its internal `out io.Writer` field to `os.Stderr` in `New(...)`.
 2. Always pass `tea.WithOutput(c.out)` to `tea.NewProgram(...)`.
-3. Never use `fmt.Print`, `fmt.Printf`, or `fmt.Println` in `pkg/`, `cmd/`, or `internal/` (only `fmt.Fprint*` targeting `c.out` / `os.Stderr`, or `pkg/output.Manager`).
+3. Write styled text outside a `tea.Program` through `internal/termcolor` (or `output.Manager.PrintUI`), which removes or downgrades colors the destination does not support.
+4. Never use `fmt.Print`, `fmt.Printf`, or `fmt.Println` in `pkg/`, `cmd/`, or `internal/` (only `fmt.Fprint*` targeting `c.out` / `os.Stderr`, or `pkg/output.Manager`).
 
 ---
 
@@ -177,7 +180,7 @@ Every Bricks-DS component **must**:
 
 In Bubble Tea v2, if `WithInput` is omitted or `os.Stdin` is not a terminal, `Program.Run()` attempts `tea.OpenTTY()` (`/dev/tty`). Additionally, if a piped `*os.File` is passed via `tea.WithInput(r)`, Bubble Tea would start rendering to `out` before failing.
 
-Interactive components (such as `input_select.Selector`) **must** check terminal status **before** constructing or running `tea.Program`, preserving zero output on piped input:
+Interactive components (such as `inputselect.Selector`) **must** check terminal status **before** constructing or running `tea.Program`, preserving zero output on piped input:
 
 ```go
 if f, ok := s.in.(*os.File); ok {
@@ -192,22 +195,19 @@ if f, ok := s.in.(*os.File); ok {
 ### 5.2 `Ctrl+C`, `ErrCancelled`, and Exit Code `130`
 
 1. **Inside `Update`:**
-   - Match `tea.KeyPressMsg` with `"ctrl+c"` (and `tea.InterruptMsg`), set `m.cancelled = true`, and return `m, tea.Quit`.
+   - Match `tea.KeyPressMsg` with `"ctrl+c"` (and `tea.InterruptMsg`), set `m.cancelled = true`, and return a command that sends the component's `CancelledMsg`. Send `DoneMsg` with the result on completion.
+   - A `Model` must never return `tea.Quit`: it would close the whole program when embedded. The standalone wrapper's `runModel` returns `tea.Quit` once the model is done or cancelled.
    - Note: `tea.Quit` cleanly restores terminal state and cursor visibility on exit.
 2. **In standalone `Run()`:**
-   - Check both `errors.Is(err, tea.ErrInterrupted)` and `finalModel.Cancelled()`:
+   - Validate the component's own preconditions (such as `ErrNoOptions`), then call `tui.Run`. It checks that input and output are terminals, quits once the model is done or cancelled, and returns `components.ErrNotTerminal` or `components.ErrCancelled`:
      ```go
-     finalModel, err := p.Run()
-     if errors.Is(err, tea.ErrInterrupted) {
-         return "", ErrCancelled
-     }
+     final, err := tui.Run(NewModel(s.theme, s.prompt, s.options), s.theme, s.in, s.out, s.opts...)
      if err != nil {
          return "", err
      }
-     if m, ok := finalModel.(Model); ok && m.Cancelled() {
-         return "", ErrCancelled
-     }
+     return final.Selected(), nil
      ```
+   - Define the package's `ErrCancelled` and `ErrNotTerminal` as aliases of the errors in `pkg/components`, so that callers can check any component with `errors.Is(err, components.ErrCancelled)`.
 3. **In CLI entrypoints (`cmd/`, `examples/`):**
    - When `errors.Is(err, ErrCancelled)` or `errors.Is(err, tea.ErrInterrupted)`, exit with status code `130` (`os.Exit(130)`).
    - **Signal handler caution:** Bubble Tea's `Program.Run()` installs its own `SIGINT` handler (unless `tea.WithoutSignalHandler()` / `tea.WithoutSignals()` is passed) and restores raw mode/cursor before returning `tea.ErrInterrupted`. Do not call `os.Exit(130)` asynchronously from a separate `signal.Notify` goroutine while a `tea.Program` is active, as that races with Bubble Tea's terminal restoration. Let `Program.Run()` finish restoring the terminal and return `tea.ErrInterrupted` / `ErrCancelled`, then exit `130`.
@@ -218,7 +218,7 @@ if f, ok := s.in.(*os.File); ok {
 
 Every interactive or animated Bricks-DS component should support **both** direct composition inside a parent Bubble Tea v2 application and ergonomic standalone use matching existing Bricks-DS APIs.
 
-### 6.1 Interactive Blocking Components (e.g., `input_select`)
+### 6.1 Interactive Blocking Components (e.g., `inputselect`)
 
 - **`Model` (embeddable):**
   - Constructor: `NewModel(theme tokens.Theme, prompt string, options []string) Model` (or `Selector` itself implements `tea.Model` cleanly without mutex/channel state).
@@ -236,12 +236,13 @@ Every interactive or animated Bricks-DS component should support **both** direct
   - Wraps `charm.land/bubbles/v2/spinner.Model` styled with `theme.Accent` (gated by `theme.IsColor`).
   - Implements `tea.Model` (`Init() tea.Cmd`, `Update(tea.Msg) (tea.Model, tea.Cmd)`, `View() tea.View`), plus `SetMessage(msg string)` / `Message() string`.
 - **Standalone wrapper (`*Spinner`):**
-  - Preserves `New(theme tokens.Theme, variant SpinnerVariant) *Spinner`, `Start(msg string)`, and `Stop()`.
+  - Preserves `New(theme tokens.Theme, variant Variant) *Spinner`, `Start(msg string)`, and `Stop()`.
   - Guarded by `sync.Mutex` so concurrent `Start`/`Stop` and double `Start`/`Stop` calls are race-free and idempotent (`go test -race ./...`).
   - When `Start(msg)` runs a `tea.Program` in a background goroutine, pass:
     - `tea.WithOutput(s.out)` (defaulting to `os.Stderr`)
     - `tea.WithInput(nil)` (prevents the background spinner from competing for stdin or opening `/dev/tty`)
-    - `tea.WithoutSignalHandler()` (background spinners should not hijack the host CLI's signal handler)
+    - `tea.WithoutSignalHandler()` (Bubble Tea would swallow the signal and leave the host CLI running)
+    - On a terminal, catch `SIGINT`/`SIGTERM` separately, let the program restore the cursor, then send the signal to the process again so the host CLI still terminates or runs its own handler. Hosts can opt out with `WithoutSignalHandler()`.
     - `colorProfileOption(s.theme)`
   - `Stop()` triggers `p.Quit()`, waits for the `Run()` goroutine to finish (`<-done`), and ensures the line is cleanly cleared.
   - Fallback / non-TTY behavior: if `s.out` is not a TTY or `tea.WithoutRenderer()` is used, ensure `Stop()` still cleans up cleanly without hanging or leaking goroutines.
@@ -257,27 +258,25 @@ Prefer **two complementary layers** of tests (neither requires a real PTY):
 Test `Init()`, `Update(...)`, and `View()` directly on the model:
 
 ```go
-m := input_select.NewModel(tokens.MonochromeTheme(), "Pick:", []string{"A", "B"})
+m := inputselect.NewModel(tokens.MonochromeTheme(), "Pick:", []string{"A", "B"})
 
 // Navigate down
 updated, cmd := m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
-m = updated.(input_select.Model)
+m = updated.(inputselect.Model)
 if cmd != nil {
 	t.Fatalf("unexpected cmd on navigation: %v", cmd)
 }
 
 // Confirm selection
 updated, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-m = updated.(input_select.Model)
+m = updated.(inputselect.Model)
 if m.Selected() != "B" {
 	t.Fatalf("got %q, want %q", m.Selected(), "B")
 }
 if cmd == nil {
-	t.Fatal("expected quit command")
+	t.Fatal("expected a command")
 }
-if _, ok := cmd().(tea.QuitMsg); !ok {
-	t.Fatalf("expected tea.QuitMsg, got %T", cmd())
-}
+testutil.AssertMsg(t, cmd, inputselect.DoneMsg{Index: 1, Value: "B"})
 
 // Verify View().Content has no ANSI color codes in MonochromeTheme
 view := m.View()
@@ -286,7 +285,7 @@ if strings.Contains(view.Content, "\x1b[") {
 }
 ```
 
-### 7.2 End-to-End `tea.Program` Tests (`pkg/testutil`)
+### 7.2 End-to-End `tea.Program` Tests (`internal/testutil`)
 
 When testing the full `tea.Program` lifecycle (input parsing, rendering, quit/cancellation):
 
@@ -309,10 +308,10 @@ p := tea.NewProgram(
 finalModel, err := p.Run()
 ```
 
-Notes for `pkg/testutil/tui.go` migration in Wave 2:
+Notes for `internal/testutil/tui.go` migration in Wave 2:
 - Always pass `tea.WithContext(ctx)` (with a bounded timeout), `tea.WithInput(...)`, `tea.WithOutput(...)`, `tea.WithWindowSize(w, h)`, and `tea.WithoutSignals()` in tests.
 - Use `tea.WithColorProfile(colorprofile.ASCII)` when asserting plain-text output, or `tea.WithoutRenderer()` when testing non-rendering lifecycle behavior.
-- Remove legacy `term.MakeRaw` / `term.Restore` mock hooks (`MockMakeRaw`, `MockRestoreRaw`) once `input_select` migrates to `tea.Program`, as Bubble Tea v2 manages raw mode internally when input is a TTY and skips raw mode automatically when input is a `bytes.Buffer` or `nil`.
+- Remove legacy `term.MakeRaw` / `term.Restore` mock hooks (`MockMakeRaw`, `MockRestoreRaw`) once `inputselect` migrates to `tea.Program`, as Bubble Tea v2 manages raw mode internally when input is a TTY and skips raw mode automatically when input is a `bytes.Buffer` or `nil`.
 
 ---
 

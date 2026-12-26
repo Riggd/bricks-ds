@@ -35,20 +35,30 @@ The token system ensures visual consistency across the application.
 *   **Themes**: Supports adaptive `dark` and `light` color themes as well as a monochrome theme.
 *   **Colors**: Defines semantic colors like `Primary`, `Secondary`, `Accent`, `Text`, `Success`, `Warning`, and `Error`.
 *   **Dynamic Loading**: The `Load(noColor bool)` function automatically loads the monochrome theme when `noColor` is true or the [`NO_COLOR`](https://no-color.org) environment variable is set, and otherwise auto-detects `dark`/`light` mode from `COLORFGBG` (defaulting to `dark`).
+*   **Terminal Detection**: `LoadFromTerminal(noColor bool)` also asks the terminal for its background color when `COLORFGBG` is not set, which most terminals leave out. Call it once at startup, before reading input or starting a Bubble Tea program. A terminal that does not answer delays it by up to 2 seconds. Windows terminals are not asked.
 
 ### 2. UI Components (`pkg/components`)
-*   **Input Select** (`input_select`): Interactive option list with keyboard navigation (`ErrNoOptions`, `ErrNotTerminal`, `ErrCancelled`).
+*   **Input Select** (`inputselect`): Interactive option list with arrow, vim, and page key navigation (`ErrNoOptions`, `ErrNotTerminal`, `ErrCancelled`).
 *   **Spinner** (`spinner`): Thread-safe animated spinner supporting `dots`, `line`, `minidots`, and `pulse` variants.
-*   **Text Input** (`text_input`): Single-line text prompt with placeholder, default value, character limit, password masking, and validation.
+*   **Text Input** (`textinput`): Single-line text prompt with placeholder, default value, character limit, password masking, and validation.
 *   **Confirm** (`confirm`): Boolean yes/no confirmation prompt with customizable labels and `y`/`n`/`Tab`/arrow/vim shortcuts.
 *   **Progress** (`progress`): Animated Bubble Tea v2 progress bar and thread-safe standalone `Bar` with solid fill and custom fill characters.
 *   **Table** (`table`): Static table rendering and interactive row selection with theme-aware styling.
 *   **Badge** (`badge`): Semantic status badge (`default`, `primary`, `accent`, `success`, `warning`, `error`) with optional prefix and compact mode.
 
+All interactive components return the same errors, defined in `pkg/components`, when the user cancels or stdin or stderr is not a terminal:
+
+```go
+if errors.Is(err, components.ErrCancelled) {
+    os.Exit(130)
+}
+```
+
 ### 3. Output Manager (`pkg/output`)
 The `Manager` handles printing to the terminal.
-*   `PrintUI(msg string)`: Prints formatted UI messages to `stderr`.
-*   `PrintData(data []byte)`: Prints raw data to `stdout`, making it easy to pipe output to other tools.
+*   `PrintUI(msg string)`: Prints formatted UI messages to `stderr`. Colors are reduced to what the terminal supports and removed when `stderr` is piped (set `CLICOLOR_FORCE=1` to keep them). Use it to print `Render()` and `Colorize()` results.
+*   `PrintData(data []byte) error`: Prints raw data to `stdout`, making it easy to pipe output to other tools. Returns an error if the write fails.
+*   `NewManager` accepts `WithStdout` and `WithStderr` to write elsewhere, for example in tests.
 
 ## CLI Usage
 
@@ -76,25 +86,44 @@ import (
     "fmt"
     "github.com/riggd/bricks-ds/pkg/output"
     "github.com/riggd/bricks-ds/pkg/tokens"
-    "github.com/riggd/bricks-ds/pkg/components/input_select"
+    "github.com/riggd/bricks-ds/pkg/components/inputselect"
 )
 
 func main() {
     // 1. Load Theme
-    theme := tokens.Load(false) // false for colored output
+    theme := tokens.LoadFromTerminal(false) // false for colored output
 
     // 2. Initialize Output Manager
     mgr := output.NewManager()
     mgr.PrintUI("Welcome to Bricks-DS")
 
     // 3. Use a Component
-    sel := input_select.New(theme, "Choose an option:", []string{"Yes", "No", "Maybe"})
+    sel := inputselect.New(theme, "Choose an option:", []string{"Yes", "No", "Maybe"})
     choice, err := sel.Run()
     if err != nil {
         panic(err)
     }
 
     mgr.PrintUI(fmt.Sprintf("You chose: %s", choice))
+}
+```
+
+## Embedding in a Bubble Tea App
+
+Each `NewModel` returns a `tea.Model`. Forward messages to it and handle the `DoneMsg` or `CancelledMsg` it sends when the user finishes. Components never quit your program themselves.
+
+```go
+func (m app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+    switch msg := msg.(type) {
+    case confirm.DoneMsg:
+        m.deploy = msg.Value
+        return m, startDeploy
+    case confirm.CancelledMsg:
+        return m, tea.Quit
+    }
+    updated, cmd := m.confirm.Update(msg)
+    m.confirm = updated.(confirm.Model)
+    return m, cmd
 }
 ```
 

@@ -104,8 +104,8 @@ go run ./.agent/skills/tui-audit/scripts
 
 ### 4.2 Showcase Examples & Visual Demos
 - **Scope:**
-  - Add an embedded Bubble Tea v2 composition example showing a parent `tea.Model` combining `input_select.Model` and `spinner.Model` (per `docs/BUBBLETEA_V2_CONVENTIONS.md`).
-  - Upgrade `cmd/bricks-ds/main.go` into an interactive end-to-end showcase demonstrating `input_select`, `spinner`, and `pkg/output` stream separation (UI on `stderr`, pipeable data on `stdout`).
+  - Add an embedded Bubble Tea v2 composition example showing a parent `tea.Model` combining `inputselect.Model` and `spinner.Model` (per `docs/BUBBLETEA_V2_CONVENTIONS.md`).
+  - Upgrade `cmd/bricks-ds/main.go` into an interactive end-to-end showcase demonstrating `inputselect`, `spinner`, and `pkg/output` stream separation (UI on `stderr`, pipeable data on `stdout`).
   - Refresh `docs/demo.gif` and add visual comparisons for `dark`, `light`, and `NO_COLOR` / `--no-color` modes.
 - **Done when:** All new examples pass `go test -race ./...` and `go run ./.agent/skills/tui-audit/scripts` with zero violations, and updated demos are committed.
 

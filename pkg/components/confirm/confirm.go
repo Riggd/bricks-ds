@@ -1,24 +1,23 @@
 package confirm
 
 import (
-	"errors"
 	"io"
 	"os"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
+	"github.com/riggd/bricks-ds/internal/tui"
+	"github.com/riggd/bricks-ds/pkg/components"
 	"github.com/riggd/bricks-ds/pkg/tokens"
-	"golang.org/x/term"
 )
 
 var (
-	// ErrNotTerminal is returned by Run when input is not an interactive
-	// terminal, for example when stdin is piped.
-	ErrNotTerminal = errors.New("input is not a terminal")
+	// ErrNotTerminal is returned by Run when stdin or stderr is not a
+	// terminal, for example because it is redirected. It is components.ErrNotTerminal.
+	ErrNotTerminal = components.ErrNotTerminal
 	// ErrCancelled is returned by Run when the user cancels confirmation (for example, Ctrl+C or Esc).
-	ErrCancelled = errors.New("cancelled")
+	// It is components.ErrCancelled.
+	ErrCancelled = components.ErrCancelled
 )
 
 type config struct {
@@ -63,13 +62,29 @@ func WithNegative(label string) Option {
 	}
 }
 
+// DoneMsg is sent by Model when the user makes a choice.
+type DoneMsg struct {
+	Value bool // true for the affirmative choice
+}
+
+// CancelledMsg is sent by Model when the user cancels confirmation (for example, Ctrl+C or Esc).
+type CancelledMsg struct{}
+
 // Model is an embeddable Bubble Tea v2 confirmation model implementing tea.Model.
+//
+// The prompt wraps to fit the width of the last tea.WindowSizeMsg passed to
+// Update. A parent that gives the prompt only part of the screen should forward
+// a message with that part's width.
+//
+// Model sends DoneMsg or CancelledMsg once the user finishes, and then ignores
+// further input. It never quits the program; that is up to the parent.
 type Model struct {
 	theme       tokens.Theme
 	prompt      string
 	affirmative string
 	negative    string
 	value       bool
+	width       int // available columns, or 0 if unknown
 	done        bool
 	cancelled   bool
 }
@@ -103,15 +118,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width = msg.Width
+		return m, nil
+
 	case tea.InterruptMsg:
 		m.cancelled = true
-		return m, tea.Quit
+		return m, tui.Send(CancelledMsg{})
 
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "ctrl+c", "esc":
 			m.cancelled = true
-			return m, tea.Quit
+			return m, tui.Send(CancelledMsg{})
 		case "left", "h":
 			m.value = true
 			return m, nil
@@ -124,14 +143,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "y", "Y":
 			m.value = true
 			m.done = true
-			return m, tea.Quit
+			return m, tui.Send(DoneMsg{Value: m.value})
 		case "n", "N":
 			m.value = false
 			m.done = true
-			return m, tea.Quit
+			return m, tui.Send(DoneMsg{Value: m.value})
 		case "enter":
 			m.done = true
-			return m, tea.Quit
+			return m, tui.Send(DoneMsg{Value: m.value})
 		}
 	}
 
@@ -142,7 +161,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m Model) View() tea.View {
 	var b strings.Builder
 	if m.prompt != "" {
-		b.WriteString(styleFor(m.theme, m.theme.Primary).Render(m.prompt))
+		b.WriteString(tui.StyleFor(m.theme, m.theme.Primary).Render(tui.Wrap(m.prompt, m.width)))
 		b.WriteByte('\n')
 	}
 
@@ -154,10 +173,10 @@ func (m Model) View() tea.View {
 	}
 
 	b.WriteString(affPrefix)
-	b.WriteString(styleFor(m.theme, affColor).Render(m.affirmative))
+	b.WriteString(tui.StyleFor(m.theme, affColor).Render(m.affirmative))
 	b.WriteString("  ")
 	b.WriteString(negPrefix)
-	b.WriteString(styleFor(m.theme, negColor).Render(m.negative))
+	b.WriteString(tui.StyleFor(m.theme, negColor).Render(m.negative))
 
 	return tea.NewView(b.String())
 }
@@ -229,91 +248,16 @@ func (c *Confirm) Prompt() string {
 // Run starts the confirmation interaction and returns the chosen boolean value.
 // It returns ErrNotTerminal or ErrCancelled when no choice can be made.
 func (c *Confirm) Run() (bool, error) {
-	if f, ok := c.in.(*os.File); ok {
-		if !term.IsTerminal(int(f.Fd())) {
-			return false, ErrNotTerminal
-		}
-	}
-
-	out := c.out
-	if out == nil {
-		out = os.Stderr
-	}
-
-	model := runModel{
-		Model: NewModel(
-			c.theme,
-			c.prompt,
-			WithDefault(c.defaultVal),
-			WithAffirmative(c.affirmative),
-			WithNegative(c.negative),
-		),
-	}
-
-	programOpts := make([]tea.ProgramOption, 0, 3+len(c.opts))
-	programOpts = append(programOpts,
-		tea.WithInput(c.in),
-		tea.WithOutput(out),
-		colorProfileOption(c.theme),
+	model := NewModel(
+		c.theme,
+		c.prompt,
+		WithDefault(c.defaultVal),
+		WithAffirmative(c.affirmative),
+		WithNegative(c.negative),
 	)
-	programOpts = append(programOpts, c.opts...)
-
-	p := tea.NewProgram(model, programOpts...)
-	finalModel, err := p.Run()
-	if errors.Is(err, tea.ErrInterrupted) {
-		return false, ErrCancelled
-	}
+	final, err := tui.Run(model, c.theme, c.in, c.out, c.opts...)
 	if err != nil {
 		return false, err
 	}
-
-	if rm, ok := finalModel.(runModel); ok {
-		if rm.Cancelled() || !rm.Done() {
-			return false, ErrCancelled
-		}
-		return rm.Value(), nil
-	}
-
-	return false, nil
-}
-
-// runModel wraps Model for standalone Confirm.Run execution so the final
-// cursor rests on the line immediately below the rendered choices rather than
-// on the choices line (where Bubble Tea's close-time EraseScreenBelow would
-// otherwise clear the choices).
-type runModel struct {
-	Model
-}
-
-func (r runModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	updated, cmd := r.Model.Update(msg)
-	r.Model = updated.(Model)
-	return r, cmd
-}
-
-func (r runModel) View() tea.View {
-	v := r.Model.View()
-	if v.Content != "" && !strings.HasSuffix(v.Content, "\n") {
-		v.Content += "\n"
-	}
-	return v
-}
-
-func styleFor(theme tokens.Theme, hexColor string) lipgloss.Style {
-	s := lipgloss.NewStyle()
-	if theme.IsColor && hexColor != "" {
-		s = s.Foreground(lipgloss.Color(hexColor))
-	}
-	return s
-}
-
-func colorProfileOption(theme tokens.Theme) tea.ProgramOption {
-	if !theme.IsColor {
-		return tea.WithColorProfile(colorprofile.ASCII)
-	}
-	if os.Getenv("NO_COLOR") != "" {
-		// Explicit --no-color=false override while NO_COLOR is set in env.
-		return tea.WithColorProfile(colorprofile.TrueColor)
-	}
-	return func(*tea.Program) {}
+	return final.Value(), nil
 }

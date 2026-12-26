@@ -22,7 +22,7 @@ func TestSpinner_StartStop(t *testing.T) {
 
 	tests := []struct {
 		name    string
-		variant spinner.SpinnerVariant
+		variant spinner.Variant
 	}{
 		{"Dots", spinner.VariantDots},
 		{"Line", spinner.VariantLine},
@@ -134,7 +134,7 @@ func TestNew_Variants(t *testing.T) {
 
 	tests := []struct {
 		name           string
-		variant        spinner.SpinnerVariant
+		variant        spinner.Variant
 		expectedFrames int
 		firstFrame     string
 	}{
@@ -212,7 +212,7 @@ func TestModel_InitUpdateView(t *testing.T) {
 
 func TestModel_MonochromeNoANSI(t *testing.T) {
 	variants := []struct {
-		variant spinner.SpinnerVariant
+		variant spinner.Variant
 		want    string
 	}{
 		{spinner.VariantDots, "⠋ Loading..."},
@@ -322,6 +322,19 @@ func TestSpinner_SetOutput(t *testing.T) {
 	}
 }
 
+func TestSpinner_PipedOutputHasNoColor(t *testing.T) {
+	t.Setenv("CLICOLOR_FORCE", "")
+	t.Setenv("TTY_FORCE", "")
+	var out syncWriter
+	s := spinner.New(tokens.DefaultTheme(), spinner.VariantLine)
+	s.SetOutput(&out)
+	s.Start("Building...")
+	s.Stop()
+	if got, want := out.String(), "- Building...\n"; got != want {
+		t.Fatalf("output = %q, want %q", got, want)
+	}
+}
+
 type syncWriter struct {
 	mu  sync.Mutex
 	buf bytes.Buffer
@@ -351,4 +364,45 @@ func ExampleNew() {
 
 	fmt.Println("Done")
 	// Output: Done
+}
+
+func TestSpinner_SetMessagePiped(t *testing.T) {
+	t.Setenv("CLICOLOR_FORCE", "")
+	t.Setenv("TTY_FORCE", "")
+	var out syncWriter
+	s := spinner.New(tokens.DefaultTheme(), spinner.VariantLine)
+	s.SetOutput(&out)
+
+	s.SetMessage("ignored") // inactive
+	s.Start("one")
+	s.SetMessage("two")
+	s.SetMessage("two") // unchanged
+	if got := s.Message(); got != "two" {
+		t.Errorf("Message() = %q, want %q", got, "two")
+	}
+	s.Stop()
+	s.SetMessage("ignored") // inactive
+
+	if got, want := out.String(), "- one\n- two\n"; got != want {
+		t.Errorf("output = %q, want %q", got, want)
+	}
+}
+
+func TestSpinner_SetMessageConcurrent(t *testing.T) {
+	var out syncWriter
+	s := spinner.New(tokens.MonochromeTheme(), spinner.VariantDots)
+	s.SetOutput(&out)
+	s.ForceTerminal()
+	s.Start("start")
+
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Go(func() { s.SetMessage(fmt.Sprint("message ", i)) })
+	}
+	wg.Go(s.Stop)
+	wg.Wait()
+	s.Stop()
+	if s.IsActive() {
+		t.Error("spinner is still active")
+	}
 }
