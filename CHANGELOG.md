@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-26
+
 ### Added
 - Five new Bubble Tea v2 components in `pkg/components/*` (each providing both an embeddable `tea.Model` and a standalone wrapper):
   - `textinput`: Single-line text input with placeholder, default value, char limit, password masking, and validation.
