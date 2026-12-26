@@ -197,6 +197,23 @@ func TestAssertNoANSI(t *testing.T) {
 	}
 }
 
+func TestAssertMsg(t *testing.T) {
+	want := tea.WindowSizeMsg{Width: 1, Height: 2}
+	testutil.AssertMsg(t, func() tea.Msg { return want }, want)
+
+	for name, cmd := range map[string]tea.Cmd{
+		"nil command":     nil,
+		"different type":  tea.Quit,
+		"different value": func() tea.Msg { return tea.WindowSizeMsg{Width: 3} },
+	} {
+		spy := &spyTB{TB: t}
+		testutil.AssertMsg(spy, cmd, want)
+		if !spy.failed {
+			t.Errorf("%s: expected AssertMsg to fail", name)
+		}
+	}
+}
+
 func TestAssertQuitCmdFailures(t *testing.T) {
 	spyNil := &spyTB{TB: t}
 	testutil.AssertQuitCmd(spyNil, nil)

@@ -25,12 +25,24 @@ var (
 	ErrCancelled = errors.New("cancelled")
 )
 
+// DoneMsg is sent by Model when the user confirms a selection.
+type DoneMsg struct {
+	Index int    // zero-based index of the selected option
+	Value string // selected option
+}
+
+// CancelledMsg is sent by Model when the user cancels selection (for example, Ctrl+C or Esc).
+type CancelledMsg struct{}
+
 // Model is an embeddable Bubble Tea v2 selection model implementing tea.Model.
 //
 // Options scroll and the prompt wraps to fit the size of the last
 // tea.WindowSizeMsg passed to Update. A parent that gives the selector only part
 // of the screen should forward a message with that part's size. All options are
 // shown until a size is received.
+//
+// Model sends DoneMsg or CancelledMsg once the user finishes, and then ignores
+// further input. It never quits the program; that is up to the parent.
 type Model struct {
 	theme     tokens.Theme
 	prompt    string
@@ -72,17 +84,17 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.InterruptMsg:
 		m.cancelled = true
-		return m, tea.Quit
+		return m, send(CancelledMsg{})
 
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "ctrl+c", "esc":
 			m.cancelled = true
-			return m, tea.Quit
+			return m, send(CancelledMsg{})
 		case "enter":
 			if len(m.options) > 0 {
 				m.done = true
-				return m, tea.Quit
+				return m, send(DoneMsg{Index: m.selected, Value: m.options[m.selected]})
 			}
 			return m, nil
 		case "up", "k":
@@ -314,6 +326,9 @@ func (r runModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	updated, cmd := r.Model.Update(msg)
 	r.Model = updated.(Model)
+	if r.Done() || r.Cancelled() {
+		return r, tea.Quit
+	}
 	return r, cmd
 }
 
@@ -342,4 +357,8 @@ func colorProfileOption(theme tokens.Theme) tea.ProgramOption {
 		return tea.WithColorProfile(colorprofile.TrueColor)
 	}
 	return func(*tea.Program) {}
+}
+
+func send(msg tea.Msg) tea.Cmd {
+	return func() tea.Msg { return msg }
 }

@@ -73,10 +73,10 @@ case tea.KeyPressMsg:
 	switch msg.String() {
 	case "ctrl+c":
 		m.cancelled = true
-		return m, tea.Quit
+		return m, send(CancelledMsg{}) // never tea.Quit, see section 5.2
 	case "enter":
 		m.done = true
-		return m, tea.Quit
+		return m, send(DoneMsg{Value: m.value})
 	case "up", "k":
 		m.moveUp()
 	case "down", "j":
@@ -193,7 +193,8 @@ if f, ok := s.in.(*os.File); ok {
 ### 5.2 `Ctrl+C`, `ErrCancelled`, and Exit Code `130`
 
 1. **Inside `Update`:**
-   - Match `tea.KeyPressMsg` with `"ctrl+c"` (and `tea.InterruptMsg`), set `m.cancelled = true`, and return `m, tea.Quit`.
+   - Match `tea.KeyPressMsg` with `"ctrl+c"` (and `tea.InterruptMsg`), set `m.cancelled = true`, and return a command that sends the component's `CancelledMsg`. Send `DoneMsg` with the result on completion.
+   - A `Model` must never return `tea.Quit`: it would close the whole program when embedded. The standalone wrapper's `runModel` returns `tea.Quit` once the model is done or cancelled.
    - Note: `tea.Quit` cleanly restores terminal state and cursor visibility on exit.
 2. **In standalone `Run()`:**
    - Check both `errors.Is(err, tea.ErrInterrupted)` and `finalModel.Cancelled()`:
@@ -275,11 +276,9 @@ if m.Selected() != "B" {
 	t.Fatalf("got %q, want %q", m.Selected(), "B")
 }
 if cmd == nil {
-	t.Fatal("expected quit command")
+	t.Fatal("expected a command")
 }
-if _, ok := cmd().(tea.QuitMsg); !ok {
-	t.Fatalf("expected tea.QuitMsg, got %T", cmd())
-}
+testutil.AssertMsg(t, cmd, input_select.DoneMsg{Index: 1, Value: "B"})
 
 // Verify View().Content has no ANSI color codes in MonochromeTheme
 view := m.View()

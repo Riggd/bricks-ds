@@ -64,11 +64,22 @@ func WithNegative(label string) Option {
 	}
 }
 
+// DoneMsg is sent by Model when the user makes a choice.
+type DoneMsg struct {
+	Value bool // true for the affirmative choice
+}
+
+// CancelledMsg is sent by Model when the user cancels confirmation (for example, Ctrl+C or Esc).
+type CancelledMsg struct{}
+
 // Model is an embeddable Bubble Tea v2 confirmation model implementing tea.Model.
 //
 // The prompt wraps to fit the width of the last tea.WindowSizeMsg passed to
 // Update. A parent that gives the prompt only part of the screen should forward
 // a message with that part's width.
+//
+// Model sends DoneMsg or CancelledMsg once the user finishes, and then ignores
+// further input. It never quits the program; that is up to the parent.
 type Model struct {
 	theme       tokens.Theme
 	prompt      string
@@ -115,13 +126,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.InterruptMsg:
 		m.cancelled = true
-		return m, tea.Quit
+		return m, send(CancelledMsg{})
 
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "ctrl+c", "esc":
 			m.cancelled = true
-			return m, tea.Quit
+			return m, send(CancelledMsg{})
 		case "left", "h":
 			m.value = true
 			return m, nil
@@ -134,14 +145,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "y", "Y":
 			m.value = true
 			m.done = true
-			return m, tea.Quit
+			return m, send(DoneMsg{Value: m.value})
 		case "n", "N":
 			m.value = false
 			m.done = true
-			return m, tea.Quit
+			return m, send(DoneMsg{Value: m.value})
 		case "enter":
 			m.done = true
-			return m, tea.Quit
+			return m, send(DoneMsg{Value: m.value})
 		}
 	}
 
@@ -307,6 +318,9 @@ type runModel struct {
 func (r runModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	updated, cmd := r.Model.Update(msg)
 	r.Model = updated.(Model)
+	if r.Done() || r.Cancelled() {
+		return r, tea.Quit
+	}
 	return r, cmd
 }
 
@@ -335,4 +349,8 @@ func colorProfileOption(theme tokens.Theme) tea.ProgramOption {
 		return tea.WithColorProfile(colorprofile.TrueColor)
 	}
 	return func(*tea.Program) {}
+}
+
+func send(msg tea.Msg) tea.Cmd {
+	return func() tea.Msg { return msg }
 }

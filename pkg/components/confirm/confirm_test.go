@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -226,7 +227,7 @@ func TestModel_Shortcuts(t *testing.T) {
 			if m.Confirmed() != tt.wantConfirm {
 				t.Fatalf("Confirmed() = %v, want %v", m.Confirmed(), tt.wantConfirm)
 			}
-			testutil.AssertQuitCmd(t, cmd)
+			testutil.AssertMsg(t, cmd, confirm.DoneMsg{Value: tt.wantValue})
 
 			// Further updates after Done are ignored
 			updated, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyTab})
@@ -248,7 +249,7 @@ func TestModel_Enter(t *testing.T) {
 			t.Fatalf("unexpected state after enter: done=%v cancelled=%v value=%v confirmed=%v",
 				m.Done(), m.Cancelled(), m.Value(), m.Confirmed())
 		}
-		testutil.AssertQuitCmd(t, cmd)
+		testutil.AssertMsg(t, cmd, confirm.DoneMsg{Value: false})
 	})
 
 	t.Run("navigate left then enter confirms true", func(t *testing.T) {
@@ -264,7 +265,7 @@ func TestModel_Enter(t *testing.T) {
 			t.Fatalf("unexpected state after left+enter: done=%v cancelled=%v value=%v confirmed=%v",
 				m.Done(), m.Cancelled(), m.Value(), m.Confirmed())
 		}
-		testutil.AssertQuitCmd(t, cmd)
+		testutil.AssertMsg(t, cmd, confirm.DoneMsg{Value: true})
 	})
 
 	t.Run("WithDefault true confirmed with enter", func(t *testing.T) {
@@ -276,7 +277,7 @@ func TestModel_Enter(t *testing.T) {
 			t.Fatalf("unexpected state after enter with default true: done=%v cancelled=%v value=%v confirmed=%v",
 				m.Done(), m.Cancelled(), m.Value(), m.Confirmed())
 		}
-		testutil.AssertQuitCmd(t, cmd)
+		testutil.AssertMsg(t, cmd, confirm.DoneMsg{Value: true})
 	})
 }
 
@@ -308,7 +309,7 @@ func TestModel_Cancellation(t *testing.T) {
 			if m.Value() {
 				t.Fatal("Value() = true, want false when cancelled")
 			}
-			testutil.AssertQuitCmd(t, cmd)
+			testutil.AssertMsg(t, cmd, confirm.CancelledMsg{})
 
 			// Further updates after Cancelled are ignored
 			updated, cmd = m.Update(testutil.KeyPress(tea.KeyEnter))
@@ -398,6 +399,43 @@ func TestModel_PromptWraps(t *testing.T) {
 	text := strings.Join(strings.Fields(content), " ")
 	if want := prompt + " Yes > No"; text != want {
 		t.Fatalf("view text = %q, want %q", text, want)
+	}
+}
+
+// embedded is a parent program that finishes only when told to by its child.
+type embedded struct {
+	child confirm.Model
+	got   tea.Msg
+}
+
+func (e embedded) Init() tea.Cmd { return e.child.Init() }
+
+func (e embedded) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg.(type) {
+	case confirm.DoneMsg, confirm.CancelledMsg:
+		e.got = msg
+		return e, tea.Quit
+	}
+	updated, cmd := e.child.Update(msg)
+	e.child = updated.(confirm.Model)
+	return e, cmd
+}
+
+func (e embedded) View() tea.View { return e.child.View() }
+
+func TestModel_EmbeddedReportsToParent(t *testing.T) {
+	for input, want := range map[string]tea.Msg{
+		"\r":   confirm.DoneMsg{Value: true},
+		"\x03": confirm.CancelledMsg{},
+	} {
+		parent := embedded{child: confirm.NewModel(tokens.MonochromeTheme(), "OK?", confirm.WithDefault(true))}
+		final, _, err := testutil.RunModel(t.Context(), parent, input)
+		if err != nil {
+			t.Fatalf("input %q: %v", input, err)
+		}
+		if got := final.(embedded).got; !reflect.DeepEqual(got, want) {
+			t.Errorf("input %q: parent received %#v, want %#v", input, got, want)
+		}
 	}
 }
 

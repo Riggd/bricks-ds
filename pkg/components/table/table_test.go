@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -243,7 +244,7 @@ func TestModel_Confirm(t *testing.T) {
 	if got := m.SelectedRow(); !slices.Equal(got, rows[1]) {
 		t.Fatalf("SelectedRow() = %v, want %v", got, rows[1])
 	}
-	testutil.AssertQuitCmd(t, cmd)
+	testutil.AssertMsg(t, cmd, table.DoneMsg{Index: 1, Row: rows[1]})
 
 	// Further updates after Done are ignored.
 	updated, cmd = m.Update(testutil.KeyPress(tea.KeyUp))
@@ -278,7 +279,7 @@ func TestModel_Cancellation(t *testing.T) {
 			if m.SelectedRow() != nil {
 				t.Fatalf("SelectedRow() = %v, want nil", m.SelectedRow())
 			}
-			testutil.AssertQuitCmd(t, cmd)
+			testutil.AssertMsg(t, cmd, table.CancelledMsg{})
 
 			// Further updates after Cancelled are ignored.
 			updated, cmd = m.Update(testutil.KeyPress(tea.KeyEnter))
@@ -549,6 +550,43 @@ func TestTableRender_HasNoSelection(t *testing.T) {
 	second := strings.NewReplacer("2 ", "", "auth-worker", "", "degraded", "", " ", "").Replace(lines[3])
 	if first != second {
 		t.Fatalf("first row is styled differently from the second:\n%q\n%q", first, second)
+	}
+}
+
+// embedded is a parent program that finishes only when told to by its child.
+type embedded struct {
+	child table.Model
+	got   tea.Msg
+}
+
+func (e embedded) Init() tea.Cmd { return e.child.Init() }
+
+func (e embedded) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg.(type) {
+	case table.DoneMsg, table.CancelledMsg:
+		e.got = msg
+		return e, tea.Quit
+	}
+	updated, cmd := e.child.Update(msg)
+	e.child = updated.(table.Model)
+	return e, cmd
+}
+
+func (e embedded) View() tea.View { return e.child.View() }
+
+func TestModel_EmbeddedReportsToParent(t *testing.T) {
+	for input, want := range map[string]tea.Msg{
+		"\r":   table.DoneMsg{Index: 0, Row: sampleRows()[0]},
+		"\x03": table.CancelledMsg{},
+	} {
+		parent := embedded{child: table.NewModel(tokens.MonochromeTheme(), sampleColumns(), sampleRows())}
+		final, _, err := testutil.RunModel(t.Context(), parent, input)
+		if err != nil {
+			t.Fatalf("input %q: %v", input, err)
+		}
+		if got := final.(embedded).got; !reflect.DeepEqual(got, want) {
+			t.Errorf("input %q: parent received %#v, want %#v", input, got, want)
+		}
 	}
 }
 

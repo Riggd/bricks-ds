@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -130,7 +131,7 @@ func TestModel_TypingAndPlaceholder(t *testing.T) {
 	if !m.Done() || m.Cancelled() {
 		t.Fatalf("expected Done=true Cancelled=false, got done=%v cancelled=%v", m.Done(), m.Cancelled())
 	}
-	testutil.AssertQuitCmd(t, cmd)
+	testutil.AssertMsg(t, cmd, text_input.DoneMsg{Value: "hi"})
 
 	if v := m.View(); v.Cursor != nil {
 		t.Fatalf("expected nil Cursor when done, got %+v", v.Cursor)
@@ -264,7 +265,7 @@ func TestModel_ValidationAndRecovery(t *testing.T) {
 		t.Fatalf("expected error text cleared from view, got %q", m.View().Content)
 	}
 
-	// Press Enter -> succeeds and quits
+	// Press Enter -> succeeds
 	updated, cmd = m.Update(testutil.KeyPress(tea.KeyEnter))
 	m = updated.(text_input.Model)
 	if !m.Done() {
@@ -276,7 +277,7 @@ func TestModel_ValidationAndRecovery(t *testing.T) {
 	if m.Value() != "abc" {
 		t.Fatalf("Value() = %q, want %q", m.Value(), "abc")
 	}
-	testutil.AssertQuitCmd(t, cmd)
+	testutil.AssertMsg(t, cmd, text_input.DoneMsg{Value: "abc"})
 }
 
 func TestModel_Cancellation(t *testing.T) {
@@ -303,7 +304,7 @@ func TestModel_Cancellation(t *testing.T) {
 			if m.Done() {
 				t.Fatal("Done() = true, want false")
 			}
-			testutil.AssertQuitCmd(t, cmd)
+			testutil.AssertMsg(t, cmd, text_input.CancelledMsg{})
 
 			if v := m.View(); v.Cursor != nil {
 				t.Fatalf("expected nil Cursor when cancelled, got %+v", v.Cursor)
@@ -475,6 +476,43 @@ func TestModel_PromptAndErrorWrap(t *testing.T) {
 	for _, want := range []string{m.Prompt(), m.Err().Error()} {
 		if !strings.Contains(words, want) {
 			t.Errorf("view is missing %q:\n%s", want, m.View().Content)
+		}
+	}
+}
+
+// embedded is a parent program that finishes only when told to by its child.
+type embedded struct {
+	child text_input.Model
+	got   tea.Msg
+}
+
+func (e embedded) Init() tea.Cmd { return e.child.Init() }
+
+func (e embedded) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg.(type) {
+	case text_input.DoneMsg, text_input.CancelledMsg:
+		e.got = msg
+		return e, tea.Quit
+	}
+	updated, cmd := e.child.Update(msg)
+	e.child = updated.(text_input.Model)
+	return e, cmd
+}
+
+func (e embedded) View() tea.View { return e.child.View() }
+
+func TestModel_EmbeddedReportsToParent(t *testing.T) {
+	for input, want := range map[string]tea.Msg{
+		"\r":   text_input.DoneMsg{Value: "x"},
+		"\x03": text_input.CancelledMsg{},
+	} {
+		parent := embedded{child: text_input.NewModel(tokens.MonochromeTheme(), "Name", text_input.WithDefaultValue("x"))}
+		final, _, err := testutil.RunModel(t.Context(), parent, input)
+		if err != nil {
+			t.Fatalf("input %q: %v", input, err)
+		}
+		if got := final.(embedded).got; !reflect.DeepEqual(got, want) {
+			t.Errorf("input %q: parent received %#v, want %#v", input, got, want)
 		}
 	}
 }

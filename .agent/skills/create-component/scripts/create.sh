@@ -39,6 +39,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -57,7 +58,16 @@ const (
 	VariantDefault ${STRUCT_NAME}Variant = "default"
 )
 
+// DoneMsg is sent by Model when the user completes the interaction.
+type DoneMsg struct{}
+
+// CancelledMsg is sent by Model when the user cancels the interaction (e.g. via Ctrl+C).
+type CancelledMsg struct{}
+
 // Model is the embeddable Bubble Tea v2 model for ${PKG_NAME}.
+//
+// Model sends DoneMsg or CancelledMsg once the user finishes, and then ignores
+// further input. It never quits the program; that is up to the parent.
 type Model struct {
 	theme     tokens.Theme
 	variant   ${STRUCT_NAME}Variant
@@ -85,18 +95,22 @@ func (m Model) Init() tea.Cmd {
 
 // Update implements tea.Model.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.done || m.cancelled {
+		return m, nil
+	}
+
 	switch msg := msg.(type) {
 	case tea.InterruptMsg:
 		m.cancelled = true
-		return m, tea.Quit
+		return m, send(CancelledMsg{})
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "ctrl+c":
 			m.cancelled = true
-			return m, tea.Quit
+			return m, send(CancelledMsg{})
 		case "enter", "q":
 			m.done = true
-			return m, tea.Quit
+			return m, send(DoneMsg{})
 		}
 	}
 	return m, nil
@@ -133,9 +147,10 @@ func (m Model) Variant() ${STRUCT_NAME}Variant {
 
 // ${STRUCT_NAME} is the standalone wrapper around Model.
 type ${STRUCT_NAME} struct {
-	model Model
-	in    io.Reader
-	out   io.Writer
+	model       Model
+	in          io.Reader
+	out         io.Writer
+	programOpts []tea.ProgramOption
 }
 
 // New creates a new standalone ${PKG_NAME} component defaulting UI output to os.Stderr.
@@ -173,12 +188,12 @@ func (c *${STRUCT_NAME}) Render() string {
 
 // Run executes the ${PKG_NAME} component as a standalone Bubble Tea v2 program.
 func (c *${STRUCT_NAME}) Run() error {
-	p := tea.NewProgram(
-		c.model,
+	programOpts := append([]tea.ProgramOption{
 		tea.WithInput(c.in),
 		tea.WithOutput(c.out),
 		colorProfileOption(c.model.theme),
-	)
+	}, c.programOpts...)
+	p := tea.NewProgram(runModel{Model: c.model}, programOpts...)
 
 	finalModel, err := p.Run()
 	if errors.Is(err, tea.ErrInterrupted) {
@@ -187,13 +202,41 @@ func (c *${STRUCT_NAME}) Run() error {
 	if err != nil {
 		return err
 	}
-	if m, ok := finalModel.(Model); ok {
-		c.model = m
-		if m.Cancelled() {
+	if rm, ok := finalModel.(runModel); ok {
+		c.model = rm.Model
+		if rm.Cancelled() || !rm.Done() {
 			return ErrCancelled
 		}
 	}
 	return nil
+}
+
+// runModel wraps Model for standalone Run execution. It quits once the user
+// finishes, and ends the view with a newline because Bubble Tea clears the last
+// line on exit.
+type runModel struct {
+	Model
+}
+
+func (r runModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	updated, cmd := r.Model.Update(msg)
+	r.Model = updated.(Model)
+	if r.Done() || r.Cancelled() {
+		return r, tea.Quit
+	}
+	return r, cmd
+}
+
+func (r runModel) View() tea.View {
+	v := r.Model.View()
+	if v.Content != "" && !strings.HasSuffix(v.Content, "\\n") {
+		v.Content += "\\n"
+	}
+	return v
+}
+
+func send(msg tea.Msg) tea.Cmd {
+	return func() tea.Msg { return msg }
 }
 
 func colorProfileOption(theme tokens.Theme) tea.ProgramOption {
@@ -249,20 +292,20 @@ func TestModelUpdateAndCancel(t *testing.T) {
 	if !doneModel.Done() || doneModel.Cancelled() {
 		t.Fatalf("expected Done=true, Cancelled=false, got %+v", doneModel)
 	}
-	testutil.AssertQuitCmd(t, cmd)
+	testutil.AssertMsg(t, cmd, ${PKG_NAME}.DoneMsg{})
 
 	cancelled, cancelCmd := testutil.StepModel(m, testutil.CtrlKey('c'))
 	cancelledModel := cancelled.(${PKG_NAME}.Model)
 	if !cancelledModel.Cancelled() || cancelledModel.Done() {
 		t.Fatalf("expected Cancelled=true, Done=false, got %+v", cancelledModel)
 	}
-	testutil.AssertQuitCmd(t, cancelCmd)
+	testutil.AssertMsg(t, cancelCmd, ${PKG_NAME}.CancelledMsg{})
 
 	interrupted, interruptCmd := testutil.StepModel(m, tea.InterruptMsg{})
 	if !interrupted.(${PKG_NAME}.Model).Cancelled() {
 		t.Fatal("expected InterruptMsg to mark model cancelled")
 	}
-	testutil.AssertQuitCmd(t, interruptCmd)
+	testutil.AssertMsg(t, interruptCmd, ${PKG_NAME}.CancelledMsg{})
 }
 
 func TestMonochromeNoANSI(t *testing.T) {
@@ -271,21 +314,25 @@ func TestMonochromeNoANSI(t *testing.T) {
 }
 
 func TestProgramRun(t *testing.T) {
-	m := ${PKG_NAME}.NewModel(tokens.MonochromeTheme(), ${PKG_NAME}.VariantDefault)
-	finalModel, out, err := testutil.RunModel(t.Context(), m, "\r")
-	if err != nil {
-		t.Fatalf("RunModel() error = %v", err)
+	h := testutil.NewProgramHarness()
+	h.WriteString("\r")
+	c := ${PKG_NAME}.New(tokens.MonochromeTheme(), ${PKG_NAME}.VariantDefault)
+	c.SetInput(h.In)
+	c.SetOutput(h.Out)
+	c.SetProgramOptions(tea.WithWindowSize(testutil.DefaultWidth, testutil.DefaultHeight))
+	if err := c.Run(); err != nil {
+		t.Fatalf("Run() error = %v", err)
 	}
-	if !finalModel.(${PKG_NAME}.Model).Done() {
+	if !c.Model().Done() {
 		t.Fatal("expected model to complete on Enter")
 	}
-	if !strings.Contains(out, "${STRUCT_NAME}") {
-		t.Fatalf("expected output to contain %q, got %q", "${STRUCT_NAME}", out)
+	if !strings.Contains(h.Output(), "${STRUCT_NAME}") {
+		t.Fatalf("expected output to contain %q, got %q", "${STRUCT_NAME}", h.Output())
 	}
 
-	h := testutil.NewProgramHarness()
+	h = testutil.NewProgramHarness()
 	h.WriteString("\x03")
-	c := ${PKG_NAME}.New(tokens.MonochromeTheme(), ${PKG_NAME}.VariantDefault)
+	c = ${PKG_NAME}.New(tokens.MonochromeTheme(), ${PKG_NAME}.VariantDefault)
 	c.SetInput(h.In)
 	c.SetOutput(h.Out)
 	if err := c.Run(); !errors.Is(err, ${PKG_NAME}.ErrCancelled) {
@@ -298,7 +345,12 @@ EOF
 cat > "${BASE_DIR}/export_test.go" <<EOF
 package ${PKG_NAME}
 
-// Export internal fields for white-box testing if necessary.
+import tea "charm.land/bubbletea/v2"
+
+// SetProgramOptions sets additional tea.ProgramOption values for testing.
+func (c *${STRUCT_NAME}) SetProgramOptions(opts ...tea.ProgramOption) {
+	c.programOpts = opts
+}
 EOF
 
 # 4. Example

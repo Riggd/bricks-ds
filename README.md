@@ -92,6 +92,25 @@ func main() {
 }
 ```
 
+## Embedding in a Bubble Tea App
+
+Each `NewModel` returns a `tea.Model`. Forward messages to it and handle the `DoneMsg` or `CancelledMsg` it sends when the user finishes. Components never quit your program themselves.
+
+```go
+func (m app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+    switch msg := msg.(type) {
+    case confirm.DoneMsg:
+        m.deploy = msg.Value
+        return m, startDeploy
+    case confirm.CancelledMsg:
+        return m, tea.Quit
+    }
+    updated, cmd := m.confirm.Update(msg)
+    m.confirm = updated.(confirm.Model)
+    return m, cmd
+}
+```
+
 ## Development
 
 ```bash

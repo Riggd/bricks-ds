@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -242,6 +243,19 @@ func AssertNoANSI(t testing.TB, s string) {
 	const asciiESC = 0x1b
 	if idx := strings.IndexByte(s, asciiESC); idx >= 0 {
 		t.Fatalf("unexpected ANSI escape sequence at byte %d in %q", idx, s)
+		return
+	}
+}
+
+// AssertMsg fails the test if cmd is nil or does not emit a message equal to want.
+func AssertMsg(t testing.TB, cmd tea.Cmd, want tea.Msg) {
+	t.Helper()
+	if cmd == nil {
+		t.Fatalf("expected command emitting %#v, got nil", want)
+		return
+	}
+	if got := cmd(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("command emitted %#v, want %#v", got, want)
 		return
 	}
 }

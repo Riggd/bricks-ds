@@ -79,11 +79,23 @@ func WithFocused(focused bool) Option {
 	}
 }
 
+// DoneMsg is sent by Model when the user confirms a row selection.
+type DoneMsg struct {
+	Index int // zero-based index of the selected row
+	Row   Row // copy of the selected row
+}
+
+// CancelledMsg is sent by Model when the user cancels selection (for example, Ctrl+C or Esc).
+type CancelledMsg struct{}
+
 // Model is an embeddable Bubble Tea v2 table model implementing tea.Model.
 //
 // Rows scroll to fit the height of the last tea.WindowSizeMsg passed to Update.
 // A parent that gives the table only part of the screen should forward a
 // message with that part's height.
+//
+// Model sends DoneMsg or CancelledMsg once the user finishes, and then ignores
+// further input. It never quits the program; that is up to the parent.
 type Model struct {
 	theme        tokens.Theme
 	table        bubblestable.Model
@@ -155,23 +167,23 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case tea.InterruptMsg:
 		m.cancelled = true
-		return m, tea.Quit
+		return m, send(CancelledMsg{})
 
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "ctrl+c":
 			m.cancelled = true
-			return m, tea.Quit
+			return m, send(CancelledMsg{})
 		case "esc":
 			if m.table.Focused() {
 				m.cancelled = true
-				return m, tea.Quit
+				return m, send(CancelledMsg{})
 			}
 			return m, nil
 		case "enter":
 			if m.table.Focused() && len(m.table.Rows()) > 0 {
 				m.done = true
-				return m, tea.Quit
+				return m, send(DoneMsg{Index: m.table.Cursor(), Row: m.SelectedRow()})
 			}
 			return m, nil
 		}
@@ -421,6 +433,9 @@ func (r runModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	updated, cmd := r.Model.Update(msg)
 	r.Model = updated.(Model)
+	if r.Done() || r.Cancelled() {
+		return r, tea.Quit
+	}
 	return r, cmd
 }
 
@@ -515,4 +530,8 @@ func colorProfileOption(theme tokens.Theme) tea.ProgramOption {
 		return tea.WithColorProfile(colorprofile.TrueColor)
 	}
 	return func(*tea.Program) {}
+}
+
+func send(msg tea.Msg) tea.Cmd {
+	return func() tea.Msg { return msg }
 }

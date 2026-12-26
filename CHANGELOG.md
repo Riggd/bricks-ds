@@ -16,10 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `badge`: Semantic status badge (`default`, `primary`, `accent`, `success`, `warning`, `error`) with optional prefix and compact/padded layout.
 - Consistent `Prompt()` accessors on `confirm.Confirm` and `input_select.Selector`, and thread-safe `Message()` accessor on `spinner.Spinner`.
 - GoReleaser GitHub Actions release workflow (`.github/workflows/release.yml`) for `v*` tags.
+- `testutil.AssertMsg` for checking the message sent by a command.
 - `spinner.WithoutSignalHandler()` option for programs that stop the spinner from their own signal handler.
 - `CHANGELOG.md` and `CONTRIBUTING.md` ahead of `v1.0.0`.
 
 ### Changed
+- **Breaking:** embedded `confirm`, `input_select`, `text_input`, and `table` models no longer quit the program when the user finishes. They send `DoneMsg` or `CancelledMsg` for the parent to handle. Standalone `Run()` is unchanged.
 - Prepared public APIs across `pkg/tokens`, `pkg/components/*`, and `pkg/output` for `v1.0.0` stability and removed the alpha status notice from `README.md`.
 - `table`: interactive tables are two columns wider to fit the selection marker, and static `Table.Render()` output no longer styles the first row as selected.
 

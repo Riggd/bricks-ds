@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -155,12 +156,7 @@ func TestModel_Confirm(t *testing.T) {
 	if m.Selected() != "B" {
 		t.Fatalf("Selected() = %q, want %q", m.Selected(), "B")
 	}
-	if cmd == nil {
-		t.Fatal("expected quit command on Enter")
-	}
-	if _, ok := cmd().(tea.QuitMsg); !ok {
-		t.Fatalf("expected tea.QuitMsg, got %T", cmd())
-	}
+	testutil.AssertMsg(t, cmd, input_select.DoneMsg{Index: 1, Value: "B"})
 
 	// Further updates after Done are ignored
 	updated, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyUp})
@@ -195,12 +191,7 @@ func TestModel_Cancellation(t *testing.T) {
 			if m.Selected() != "" {
 				t.Fatalf("Selected() = %q, want empty string", m.Selected())
 			}
-			if cmd == nil {
-				t.Fatal("expected quit command on cancel")
-			}
-			if _, ok := cmd().(tea.QuitMsg); !ok {
-				t.Fatalf("expected tea.QuitMsg, got %T", cmd())
-			}
+			testutil.AssertMsg(t, cmd, input_select.CancelledMsg{})
 
 			// Further updates after Cancelled are ignored
 			updated, cmd = m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
@@ -366,6 +357,43 @@ func TestModel_TinyHeightShowsSelection(t *testing.T) {
 	m, _ = m.Update(testutil.KeyPress(tea.KeyDown))
 	if got, want := m.View().Content, "Pick\n> B"; got != want {
 		t.Fatalf("View() = %q, want %q", got, want)
+	}
+}
+
+// embedded is a parent program that finishes only when told to by its child.
+type embedded struct {
+	child input_select.Model
+	got   tea.Msg
+}
+
+func (e embedded) Init() tea.Cmd { return e.child.Init() }
+
+func (e embedded) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg.(type) {
+	case input_select.DoneMsg, input_select.CancelledMsg:
+		e.got = msg
+		return e, tea.Quit
+	}
+	updated, cmd := e.child.Update(msg)
+	e.child = updated.(input_select.Model)
+	return e, cmd
+}
+
+func (e embedded) View() tea.View { return e.child.View() }
+
+func TestModel_EmbeddedReportsToParent(t *testing.T) {
+	for input, want := range map[string]tea.Msg{
+		"\r":   input_select.DoneMsg{Index: 0, Value: "A"},
+		"\x03": input_select.CancelledMsg{},
+	} {
+		parent := embedded{child: input_select.NewModel(tokens.MonochromeTheme(), "Pick", []string{"A", "B"})}
+		final, _, err := testutil.RunModel(t.Context(), parent, input)
+		if err != nil {
+			t.Fatalf("input %q: %v", input, err)
+		}
+		if got := final.(embedded).got; !reflect.DeepEqual(got, want) {
+			t.Errorf("input %q: parent received %#v, want %#v", input, got, want)
+		}
 	}
 }
 
