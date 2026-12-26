@@ -14,8 +14,8 @@ import (
 	bubblesprogress "charm.land/bubbles/v2/progress"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
+	"github.com/riggd/bricks-ds/internal/testutil"
 	"github.com/riggd/bricks-ds/pkg/components/progress"
-	"github.com/riggd/bricks-ds/pkg/testutil"
 	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 

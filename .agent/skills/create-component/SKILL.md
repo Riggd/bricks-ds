@@ -34,7 +34,7 @@ Examples:
      - `Model` reports completion with `DoneMsg` / `CancelledMsg` (including `ctrl+c` and `tea.InterruptMsg`) and never quits the program.
      - `Run()` uses `internal/tui.Run`, which quits when the model finishes and returns `ErrCancelled` or `ErrNotTerminal`.
      - Standalone wrapper (`New(...)` / `Run()`) that defaults output to `os.Stderr` (`tea.WithOutput(c.out)`).
-   - `<package_name>_test.go`: Unit tests covering `New`/`NewModel`, `Init`/`Update`/`View`, `ctrl+c` cancellation, monochrome no-ANSI verification, and `tea.Program` execution via `pkg/testutil`.
+   - `<package_name>_test.go`: Unit tests covering `New`/`NewModel`, `Init`/`Update`/`View`, `ctrl+c` cancellation, monochrome no-ANSI verification, and `tea.Program` execution via `internal/testutil`.
    - `export_test.go`: Test-only hooks such as `SetProgramOptions`.
    - `examples/main.go`: Standalone example loading `tokens.LoadFromTerminal(false)`, writing UI only to `os.Stderr` (zero stdout usage), and exiting with code `130` on `ErrCancelled`.
 

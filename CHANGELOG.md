@@ -22,7 +22,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `inputselect.WithSelected()` option to preselect an option.
 - `output.WithStdout` and `output.WithStderr` options for `output.NewManager`.
 - `components.ErrCancelled` and `components.ErrNotTerminal` in the new `pkg/components` package. The errors of each component package are now the same values, so one `errors.Is` check covers all of them.
-- `testutil.AssertMsg` for checking the message sent by a command.
 - `spinner.WithoutSignalHandler()` option for programs that stop the spinner from their own signal handler.
 - `CHANGELOG.md` and `CONTRIBUTING.md` ahead of `v1.0.0`.
 
@@ -30,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** embedded `confirm`, `inputselect`, `textinput`, and `table` models no longer quit the program when the user finishes. They send `DoneMsg` or `CancelledMsg` for the parent to handle. Standalone `Run()` is unchanged.
 - **Breaking:** renamed the packages `input_select` to `inputselect` and `text_input` to `textinput`, and `spinner.SpinnerVariant` to `spinner.Variant`.
 - **Breaking:** `table.Column`, `table.Row`, and the new `textinput.EchoMode` are defined by Bricks-DS instead of being Bubbles types. Pass `textinput.EchoPassword` and similar to `WithEchoMode`.
+- **Breaking:** `pkg/testutil` moved to `internal/testutil`, so it is no longer part of the public API.
 - `output.Manager.PrintData` returns an error if the data cannot be written.
 - Prepared public APIs across `pkg/tokens`, `pkg/components/*`, and `pkg/output` for `v1.0.0` stability and removed the alpha status notice from `README.md`.
 - `table`: interactive tables are two columns wider to fit the selection marker, and static `Table.Render()` output no longer styles the first row as selected.

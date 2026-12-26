@@ -1,6 +1,6 @@
 # Bubble Tea v2 Conventions for Bricks-DS
 
-> Reference guide for Phase 2 (`v0.2`) component migrations (`inputselect`, `spinner`, `pkg/testutil`, and `.agent/skills/create-component`) and future Phase 3 components.
+> Reference guide for Phase 2 (`v0.2`) component migrations (`inputselect`, `spinner`, `internal/testutil`, and `.agent/skills/create-component`) and future Phase 3 components.
 >
 > All APIs below are verified directly against the pinned module versions in `go.mod`.
 
@@ -285,7 +285,7 @@ if strings.Contains(view.Content, "\x1b[") {
 }
 ```
 
-### 7.2 End-to-End `tea.Program` Tests (`pkg/testutil`)
+### 7.2 End-to-End `tea.Program` Tests (`internal/testutil`)
 
 When testing the full `tea.Program` lifecycle (input parsing, rendering, quit/cancellation):
 
@@ -308,7 +308,7 @@ p := tea.NewProgram(
 finalModel, err := p.Run()
 ```
 
-Notes for `pkg/testutil/tui.go` migration in Wave 2:
+Notes for `internal/testutil/tui.go` migration in Wave 2:
 - Always pass `tea.WithContext(ctx)` (with a bounded timeout), `tea.WithInput(...)`, `tea.WithOutput(...)`, `tea.WithWindowSize(w, h)`, and `tea.WithoutSignals()` in tests.
 - Use `tea.WithColorProfile(colorprofile.ASCII)` when asserting plain-text output, or `tea.WithoutRenderer()` when testing non-rendering lifecycle behavior.
 - Remove legacy `term.MakeRaw` / `term.Restore` mock hooks (`MockMakeRaw`, `MockRestoreRaw`) once `inputselect` migrates to `tea.Program`, as Bubble Tea v2 manages raw mode internally when input is a TTY and skips raw mode automatically when input is a `bytes.Buffer` or `nil`.

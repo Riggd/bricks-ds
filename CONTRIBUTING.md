@@ -13,7 +13,7 @@ Thank you for your interest in contributing to Bricks-DS!
 - `pkg/tokens`: Semantic design tokens, adaptive dark/light mode detection, and `NO_COLOR` / monochrome support.
 - `pkg/output`: Output stream manager separating `stderr` (UI) from `stdout` (machine-readable data).
 - `pkg/components/*`: Reusable TUI components (`badge`, `confirm`, `inputselect`, `progress`, `spinner`, `table`, `textinput`).
-- `pkg/testutil`: Bubble Tea v2 and terminal harness testing helpers.
+- `internal/testutil`: Bubble Tea v2 and terminal harness testing helpers.
 - `cmd/bricks-ds`: Reference CLI entrypoint.
 - `npm/`: Cross-platform `npm` binary wrapper and installer tests.
 
