@@ -187,6 +187,13 @@ func (s *Spinner) Stop() {
 	<-done
 }
 
+// Message returns the most recent message passed to Start.
+func (s *Spinner) Message() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.message
+}
+
 func spinnerForVariant(variant SpinnerVariant) bubblespinner.Spinner {
 	switch variant {
 	case VariantLine:

@@ -661,3 +661,10 @@ func ExampleNew() {
 	}
 	// Output: Confirm created successfully
 }
+
+func TestConfirm_Prompt(t *testing.T) {
+	c := confirm.New(tokens.MonochromeTheme(), "Deploy?")
+	if got := c.Prompt(); got != "Deploy?" {
+		t.Fatalf("Prompt() = %q, want %q", got, "Deploy?")
+	}
+}

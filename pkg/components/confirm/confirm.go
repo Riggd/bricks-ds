@@ -221,6 +221,11 @@ func New(theme tokens.Theme, prompt string, opts ...Option) *Confirm {
 	}
 }
 
+// Prompt returns the prompt text configured for this Confirm.
+func (c *Confirm) Prompt() string {
+	return c.prompt
+}
+
 // Run starts the confirmation interaction and returns the chosen boolean value.
 // It returns ErrNotTerminal or ErrCancelled when no choice can be made.
 func (c *Confirm) Run() (bool, error) {

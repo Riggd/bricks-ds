@@ -512,3 +512,10 @@ func ExampleNew() {
 	}
 	// Output: Selector created successfully
 }
+
+func TestSelector_Prompt(t *testing.T) {
+	s := input_select.New(tokens.MonochromeTheme(), "Pick a fruit:", []string{"Apple"})
+	if got := s.Prompt(); got != "Pick a fruit:" {
+		t.Fatalf("Prompt() = %q, want %q", got, "Pick a fruit:")
+	}
+}

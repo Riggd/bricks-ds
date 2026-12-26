@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes to Bricks-DS are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+- Five new Bubble Tea v2 components in `pkg/components/*` (each providing both an embeddable `tea.Model` and a standalone wrapper):
+  - `text_input`: Single-line text input with placeholder, default value, char limit, password masking, and validation.
+  - `confirm`: Interactive yes/no confirmation prompt with customizable labels and keyboard shortcuts (`y`/`n`, `Tab`, arrow/vim keys).
+  - `progress`: Animated Bubble Tea v2 progress bar model and thread-safe standalone `Bar` with solid fill, custom characters, and spring options.
+  - `table`: Static rendering and interactive row-selection table with theme-aware styling and defensive row/column copies.
+  - `badge`: Semantic status badge (`default`, `primary`, `accent`, `success`, `warning`, `error`) with optional prefix and compact/padded layout.
+- Consistent `Prompt()` accessors on `confirm.Confirm` and `input_select.Selector`, and thread-safe `Message()` accessor on `spinner.Spinner`.
+- GoReleaser GitHub Actions release workflow (`.github/workflows/release.yml`) for `v*` tags.
+- `CHANGELOG.md` and `CONTRIBUTING.md` ahead of `v1.0.0`.
+
+### Changed
+- Prepared public APIs across `pkg/tokens`, `pkg/components/*`, and `pkg/output` for `v1.0.0` stability and removed the alpha status notice from `README.md`.
+
+## [0.2.0] - 2026-12-25
+
+### Added
+- Adaptive dark/light mode auto-detection via `COLORFGBG` (`pkg/tokens/detect.go`) and `--mode` CLI flag (`auto`, `dark`, `light`).
+- Bubble Tea v2 (`charm.land/bubbletea/v2`), Lip Gloss v2 (`charm.land/lipgloss/v2`), and Bubbles v2 (`charm.land/bubbles/v2`) integration and conventions (`docs/BUBBLETEA_V2_CONVENTIONS.md`).
+- Bubble Tea v2 test helpers in `pkg/testutil/bubbletea.go`.
+- Cross-platform `npm` wrapper binary installer (`npm/install.js`), CLI shim (`npm/cli.js`), GoReleaser config (`.goreleaser.yml`), and installer tests (`npm/install.test.js`).
+
+### Changed
+- Migrated `pkg/components/input_select` and `pkg/components/spinner` to Bubble Tea v2 with dual `tea.Model` + standalone wrapper APIs.
+- Updated `.agent/skills/create-component/` scaffolding templates to generate Bubble Tea v2 components by default.
+
+### Fixed
+- Wrote `pkg/components/input_select/examples/main.go` UI confirmation output to `os.Stderr` to satisfy `tui-audit`.

@@ -174,6 +174,11 @@ func New(theme tokens.Theme, prompt string, options []string) *Selector {
 	}
 }
 
+// Prompt returns the prompt text configured for this Selector.
+func (s *Selector) Prompt() string {
+	return s.prompt
+}
+
 // Run starts the selector interaction and returns the selected option.
 // It returns ErrNoOptions, ErrNotTerminal, or ErrCancelled when no choice can be made.
 func (s *Selector) Run() (string, error) {
