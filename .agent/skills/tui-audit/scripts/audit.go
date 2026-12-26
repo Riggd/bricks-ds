@@ -85,12 +85,7 @@ func main() {
 	output, _ := json.MarshalIndent(violations, "", "  ")
 	fmt.Println(string(output))
 
-	for _, v := range violations {
-		if v.Severity == "CRITICAL" {
-			failed = true
-		}
-	}
-	if failed {
+	if failed || len(violations) > 0 {
 		os.Exit(1)
 	}
 }

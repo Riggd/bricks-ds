@@ -68,6 +68,14 @@ jobs:
       - name: TUI audit
         run: go run ./.agent/skills/tui-audit/scripts
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Test npm installer
+        run: node --test npm/install.test.js
+
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@v6
         with:

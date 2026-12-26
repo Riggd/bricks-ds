@@ -17,7 +17,6 @@ import (
 type spyTB struct {
 	testing.TB
 	failed bool
-	msg    string
 }
 
 func (s *spyTB) Helper() {}

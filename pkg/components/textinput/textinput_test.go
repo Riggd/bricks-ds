@@ -85,8 +85,8 @@ func TestModel_InitAndDefaults(t *testing.T) {
 	if v.Cursor == nil {
 		t.Fatal("expected non-nil Cursor when focused")
 	}
-	if v.Cursor.Position.Y != 1 {
-		t.Errorf("Cursor.Position.Y = %d, want 1", v.Cursor.Position.Y)
+	if v.Cursor.Y != 1 {
+		t.Errorf("Cursor.Y = %d, want 1", v.Cursor.Y)
 	}
 	if v.Cursor.Color != (lipgloss.NoColor{}) {
 		t.Errorf("expected lipgloss.NoColor{} for monochrome cursor, got %T", v.Cursor.Color)
@@ -366,8 +366,8 @@ func TestModel_ViewMonochromeAndColor(t *testing.T) {
 
 	// Empty prompt places cursor on Y=0
 	noPrompt := textinput.NewModel(tokens.MonochromeTheme(), "")
-	if npv := noPrompt.View(); npv.Cursor == nil || npv.Cursor.Position.Y != 0 {
-		t.Fatalf("expected Cursor.Position.Y == 0 with empty prompt, got %+v", npv.Cursor)
+	if npv := noPrompt.View(); npv.Cursor == nil || npv.Cursor.Y != 0 {
+		t.Fatalf("expected Cursor.Y == 0 with empty prompt, got %+v", npv.Cursor)
 	}
 }
 
@@ -614,8 +614,8 @@ func TestRun_PipedInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer r.Close()
-	defer w.Close()
+	defer func() { _ = r.Close() }()
+	defer func() { _ = w.Close() }()
 
 	harness := testutil.NewTUIHarness()
 	ti := textinput.New(tokens.MonochromeTheme(), "Prompt:")

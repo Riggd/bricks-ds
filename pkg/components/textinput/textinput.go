@@ -254,7 +254,7 @@ func (m Model) View() tea.View {
 	v := tea.NewView(b.String())
 	if !m.done && !m.cancelled {
 		if c := m.input.Cursor(); c != nil {
-			c.Position.Y += cursorYOffset
+			c.Y += cursorYOffset
 			if !m.theme.IsColor {
 				c.Color = lipgloss.NoColor{}
 			}

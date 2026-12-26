@@ -19,7 +19,7 @@ go run .agent/skills/tui-audit/scripts/audit.go
 ```
 
 ## Output
-The script exits with status 1 if it finds a `CRITICAL` violation or cannot read a file. `WARNING` does not fail the run.
+The script exits with status 1 if it finds any violation, including a `WARNING`, or cannot read a file.
 
 It outputs a JSON array of violations:
 ```json
