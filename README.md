@@ -4,7 +4,7 @@ Bricks-DS is a Design System for Terminal User Interfaces (TUI) written in Go. I
 
 ![Selecting an option, then a spinner](docs/demo.gif)
 
-> **Status: alpha.** The API will change before 1.0. Version 0.2 moves the components onto [Bubble Tea v2](https://github.com/charmbracelet/bubbletea).
+Built on [Bubble Tea v2](https://github.com/charmbracelet/bubbletea) and [Lip Gloss v2](https://github.com/charmbracelet/lipgloss), each interactive or animated component provides both an embeddable `tea.Model` (`NewModel`) and a standalone wrapper (`New`).
 
 ## Install
 
@@ -31,8 +31,13 @@ The token system ensures visual consistency across the application.
 *   **Dynamic Loading**: The `Load(noColor bool)` function automatically loads the monochrome theme when `noColor` is true or the [`NO_COLOR`](https://no-color.org) environment variable is set, and otherwise auto-detects `dark`/`light` mode from `COLORFGBG` (defaulting to `dark`).
 
 ### 2. UI Components (`pkg/components`)
-*   **Input Select** (`input_select`): An interactive list allowing users to select an option using keyboard navigation. `Run` returns `ErrNoOptions`, `ErrNotTerminal` (for example, piped stdin) or `ErrCancelled` (Ctrl+C) when no choice is made.
-*   **Spinner**: A visual indicator for long-running processes. It supports multiple animations (dots, line, pulse, etc.) and is thread-safe.
+*   **Input Select** (`input_select`): Interactive option list with keyboard navigation (`ErrNoOptions`, `ErrNotTerminal`, `ErrCancelled`).
+*   **Spinner** (`spinner`): Thread-safe animated spinner supporting `dots`, `line`, `minidots`, and `pulse` variants.
+*   **Text Input** (`text_input`): Single-line text prompt with placeholder, default value, character limit, password masking, and validation.
+*   **Confirm** (`confirm`): Boolean yes/no confirmation prompt with customizable labels and `y`/`n`/`Tab`/arrow/vim shortcuts.
+*   **Progress** (`progress`): Animated Bubble Tea v2 progress bar and thread-safe standalone `Bar` with solid fill and custom fill characters.
+*   **Table** (`table`): Static table rendering and interactive row selection with theme-aware styling.
+*   **Badge** (`badge`): Semantic status badge (`default`, `primary`, `accent`, `success`, `warning`, `error`) with optional prefix and compact mode.
 
 ### 3. Output Manager (`pkg/output`)
 The `Manager` handles printing to the terminal.
@@ -93,6 +98,10 @@ func main() {
 go test -race ./...
 go run ./.agent/skills/tui-audit/scripts   # check TUI standards
 ```
+
+## Contributing & Changelog
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development guidelines and [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## License
 

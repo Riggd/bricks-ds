@@ -82,6 +82,7 @@ go run ./.agent/skills/tui-audit/scripts
 - **Done when:** Each component has unit tests, an example in `examples/main.go`, and passes `tui-audit`.
 
 ### 3.2 API Freeze & Release Polish
+- **Status:** Done (ready to tag `v1.0.0` on `main`) — audited public APIs across `pkg/tokens`, `pkg/components/*`, and `pkg/output` (added `Prompt()` on `confirm.Confirm` and `input_select.Selector`, and `Message()` on `spinner.Spinner`), added `CHANGELOG.md` and `CONTRIBUTING.md`, documented all components in `README.md`, and removed the alpha notice.
 - **Scope:**
   - Audit public APIs across `pkg/tokens`, `pkg/components/*`, and `pkg/output` for consistency before removing the alpha notice in `README.md`.
   - Keep CI (`go test -race ./...`, `go vet ./...`, `gofmt`, `tui-audit`, and `npm` tests in `.github/workflows/ci.yml`) green on every PR.

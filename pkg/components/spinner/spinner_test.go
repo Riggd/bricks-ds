@@ -298,6 +298,9 @@ func TestSpinner_SetOutput(t *testing.T) {
 	s.SetOutput(&out)
 
 	s.Start("Building...")
+	if got := s.Message(); got != "Building..." {
+		t.Fatalf("Message() = %q, want %q", got, "Building...")
+	}
 	time.Sleep(150 * time.Millisecond)
 	s.Stop()
 
