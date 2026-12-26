@@ -19,6 +19,18 @@ if ! printf '%s' "$PKG_NAME" | grep -Eq '^[a-z][a-z0-9]*$'; then
 	exit 1
 fi
 
+case "$PKG_NAME" in
+break | case | chan | const | continue | default | defer | else | fallthrough | for | func | go | goto | if | import | interface | map | package | range | return | select | struct | switch | type | var)
+	echo "Error: Component name '$NAME' is a Go keyword and cannot be a package name." >&2
+	exit 1
+	;;
+# The generated files import these packages, or Go reserves the name.
+init | main | testing | testutil | tokens)
+	echo "Error: Component name '$NAME' conflicts with a name that the generated code needs." >&2
+	exit 1
+	;;
+esac
+
 BASE_DIR="pkg/components/${PKG_NAME}"
 EXAMPLES_DIR="${BASE_DIR}/examples"
 
