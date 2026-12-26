@@ -14,6 +14,12 @@ import (
 	"github.com/riggd/bricks-ds/pkg/tokens"
 )
 
+// The markers to the left of each option. They must have the same display width.
+const (
+	selectedMarker = "> "
+	emptyMarker    = "  "
+)
+
 var (
 	// ErrNoOptions is returned by Run when the selector has no options.
 	ErrNoOptions = errors.New("no options to select from")
@@ -51,8 +57,8 @@ func WithSelected(index int) Option {
 
 // Model is an embeddable Bubble Tea v2 selection model implementing tea.Model.
 //
-// Options scroll and the prompt wraps to fit the size of the last
-// tea.WindowSizeMsg passed to Update. A parent that gives the selector only part
+// Options scroll, and long options and the prompt wrap, to fit the size of the
+// last tea.WindowSizeMsg passed to Update. A parent that gives the selector only part
 // of the screen should forward a message with that part's size. All options are
 // shown until a size is received.
 //
@@ -120,16 +126,22 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 			return m, nil
 		case "up", "k":
-			if m.selected > 0 {
-				m.selected--
-				m.scrollToSelected()
-			}
+			m.moveTo(m.selected - 1)
 			return m, nil
 		case "down", "j":
-			if m.selected < len(m.options)-1 {
-				m.selected++
-				m.scrollToSelected()
-			}
+			m.moveTo(m.selected + 1)
+			return m, nil
+		case "pgup":
+			m.moveTo(m.selected - (m.visibleEnd() - m.offset))
+			return m, nil
+		case "pgdown":
+			m.moveTo(m.selected + (m.visibleEnd() - m.offset))
+			return m, nil
+		case "home":
+			m.moveTo(0)
+			return m, nil
+		case "end":
+			m.moveTo(len(m.options) - 1)
 			return m, nil
 		}
 	}
@@ -153,18 +165,19 @@ func (m Model) View() tea.View {
 	}
 
 	for i := m.offset; i < m.visibleEnd(); i++ {
-		prefix := "  "
+		prefix := emptyMarker
 		color := m.theme.Text
 		if i == m.selected {
-			prefix = "> "
+			prefix = selectedMarker
 			color = m.theme.Primary
 		}
 
 		if i > m.offset {
 			b.WriteByte('\n')
 		}
+		option := tui.StyleFor(m.theme, color).Render(m.wrapOption(i))
 		b.WriteString(prefix)
-		b.WriteString(tui.StyleFor(m.theme, color).Render(m.options[i]))
+		b.WriteString(strings.ReplaceAll(option, "\n", "\n"+emptyMarker))
 	}
 
 	return tea.NewView(b.String())
@@ -183,6 +196,18 @@ func (m Model) optionLines() int {
 	return max(1, lines)
 }
 
+// wrapOption breaks option i into lines that fit next to its marker.
+func (m Model) wrapOption(i int) string {
+	if m.width <= 0 {
+		return m.options[i]
+	}
+	return tui.Wrap(m.options[i], max(1, m.width-lipgloss.Width(emptyMarker)))
+}
+
+func (m Model) optionHeight(i int) int {
+	return lipgloss.Height(m.wrapOption(i))
+}
+
 // visibleEnd returns the index after the last option that fits on screen.
 // At least one option is always visible.
 func (m Model) visibleEnd() int {
@@ -192,7 +217,7 @@ func (m Model) visibleEnd() int {
 	}
 	end, used := m.offset, 0
 	for end < len(m.options) {
-		used += lipgloss.Height(m.options[end])
+		used += m.optionHeight(end)
 		if used > limit && end > m.offset {
 			break
 		}
@@ -201,21 +226,40 @@ func (m Model) visibleEnd() int {
 	return end
 }
 
+// firstFitting returns the index of the first option that fits on screen
+// together with all options up to last.
+func (m Model) firstFitting(last int) int {
+	limit := m.optionLines()
+	if limit == 0 {
+		return 0
+	}
+	first, used := last, m.optionHeight(last)
+	for first > 0 {
+		used += m.optionHeight(first - 1)
+		if used > limit {
+			break
+		}
+		first--
+	}
+	return first
+}
+
 // scrollToSelected moves the visible window by as little as possible to include
 // the selected option, without leaving unused lines below the last option.
 func (m *Model) scrollToSelected() {
+	if len(m.options) == 0 {
+		return
+	}
 	m.offset = min(m.offset, m.selected)
-	for m.offset < m.selected && m.visibleEnd() <= m.selected {
-		m.offset++
-	}
-	for m.offset > 0 {
-		prev := *m
-		prev.offset--
-		if prev.visibleEnd() < len(m.options) {
-			break
-		}
-		m.offset--
-	}
+	m.offset = max(m.offset, m.firstFitting(m.selected))
+	m.offset = min(m.offset, m.firstFitting(len(m.options)-1))
+}
+
+// moveTo highlights the option at index, or the nearest one if it is out of
+// range.
+func (m *Model) moveTo(index int) {
+	m.selected = max(0, min(index, len(m.options)-1))
+	m.scrollToSelected()
 }
 
 // Selected returns the currently selected option, or "" if cancelled or no options exist.

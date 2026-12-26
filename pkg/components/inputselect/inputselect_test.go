@@ -671,3 +671,61 @@ func TestSelector_Prompt(t *testing.T) {
 		t.Fatalf("Prompt() = %q, want %q", got, "Pick a fruit:")
 	}
 }
+
+func TestModel_LongOptionsWrap(t *testing.T) {
+	options := []string{"team/service release-1", "team/service release-2", "short"}
+	var m tea.Model = inputselect.NewModel(tokens.MonochromeTheme(), "", options)
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 16, Height: 4})
+
+	view := func() string {
+		lines := strings.Split(m.View().Content, "\n")
+		for i := range lines {
+			lines[i] = strings.TrimRight(lines[i], " ")
+		}
+		return strings.Join(lines, "\n")
+	}
+	if got, want := view(), "> team/service\n  release-1\n  team/service\n  release-2"; got != want {
+		t.Errorf("view = %q, want %q", got, want)
+	}
+
+	// Showing the last option scrolls the first one away.
+	m, _ = m.Update(tea.KeyPressMsg{Code: tea.KeyEnd})
+	if got, want := view(), "  team/service\n  release-2\n> short"; got != want {
+		t.Errorf("view after End = %q, want %q", got, want)
+	}
+}
+
+func TestModel_PageKeys(t *testing.T) {
+	var options []string
+	for i := range 20 {
+		options = append(options, fmt.Sprint("option ", i))
+	}
+	var m tea.Model = inputselect.NewModel(tokens.MonochromeTheme(), "Pick", options)
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 6}) // 5 options per page
+
+	for i, step := range []struct {
+		key   rune
+		index int
+	}{
+		{tea.KeyPgDown, 5},
+		{tea.KeyPgDown, 10},
+		{tea.KeyPgUp, 5},
+		{tea.KeyEnd, 19},
+		{tea.KeyPgDown, 19},
+		{tea.KeyPgUp, 14},
+		{tea.KeyHome, 0},
+		{tea.KeyPgUp, 0},
+	} {
+		m, _ = m.Update(tea.KeyPressMsg{Code: step.key})
+		if got := m.(inputselect.Model).Index(); got != step.index {
+			t.Fatalf("step %d: index = %d, want %d", i, got, step.index)
+		}
+		view := m.View().Content
+		if want := fmt.Sprint("> option ", step.index); !strings.Contains(view+"\n", want+"\n") {
+			t.Errorf("step %d: view = %q, want it to contain %q", i, view, want)
+		}
+		if lines := strings.Count(view, "\n") + 1; lines != 6 {
+			t.Errorf("step %d: view has %d lines, want 6", i, lines)
+		}
+	}
+}

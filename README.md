@@ -32,7 +32,7 @@ The token system ensures visual consistency across the application.
 *   **Terminal Detection**: `LoadFromTerminal(noColor bool)` also asks the terminal for its background color when `COLORFGBG` is not set, which most terminals leave out. Call it once at startup, before reading input or starting a Bubble Tea program. A terminal that does not answer delays it by up to 2 seconds. Windows terminals are not asked.
 
 ### 2. UI Components (`pkg/components`)
-*   **Input Select** (`inputselect`): Interactive option list with keyboard navigation (`ErrNoOptions`, `ErrNotTerminal`, `ErrCancelled`).
+*   **Input Select** (`inputselect`): Interactive option list with arrow, vim, and page key navigation (`ErrNoOptions`, `ErrNotTerminal`, `ErrCancelled`).
 *   **Spinner** (`spinner`): Thread-safe animated spinner supporting `dots`, `line`, `minidots`, and `pulse` variants.
 *   **Text Input** (`textinput`): Single-line text prompt with placeholder, default value, character limit, password masking, and validation.
 *   **Confirm** (`confirm`): Boolean yes/no confirmation prompt with customizable labels and `y`/`n`/`Tab`/arrow/vim shortcuts.

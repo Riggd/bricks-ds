@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `tokens.LoadFromTerminal` and `tokens.QueryMode` detect dark and light terminals by asking for the background color. `bricks-ds --mode auto` uses this too. Not supported on Windows.
 - `bricks-ds --version`.
 - npm installer: support for HTTPS proxies through npm's `https-proxy` and `noproxy` settings or `HTTPS_PROXY` and `NO_PROXY`.
+- `inputselect`: `PgUp`, `PgDn`, `Home`, and `End` keys.
 - `inputselect.WithSelected()` option to preselect an option.
 - `output.WithStdout` and `output.WithStderr` options for `output.NewManager`.
 - `components.ErrCancelled` and `components.ErrNotTerminal` in the new `pkg/components` package. The errors of each component package are now the same values, so one `errors.Is` check covers all of them.
@@ -45,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `spinner`: `SIGINT` (Ctrl+C) and `SIGTERM` no longer leave the terminal cursor hidden. The signal is sent again after cleanup, so programs with their own handler receive it twice unless they use `WithoutSignalHandler()`. Windows is unchanged.
 - `tokens`: `Theme.Colorize` supports `#RGB` colors and leaves text uncolored if the color is invalid, instead of printing it in black.
 - `output.Manager.PrintUI`, `progress.Bar`, and `spinner.Spinner` no longer write color codes when output is piped, and use only the colors the terminal supports. Set `CLICOLOR_FORCE=1` to keep colors in piped output.
+- `inputselect`: long options wrap instead of being cut off at the terminal edge.
 - `inputselect` and `confirm`: long prompts wrap instead of being cut off at the terminal edge.
 - `textinput`: long values now scroll to stay visible, and long prompts and validation errors wrap, instead of being cut off at the terminal edge. `WithWidth` is capped to the terminal width.
 - `table`: the selected row is now marked with `>` in every mode, including `NO_COLOR`, and its highlight color covers the whole row.
